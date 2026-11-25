@@ -1,0 +1,280 @@
+import type {
+  AppointmentRecord,
+  BookingRules,
+  ClientRecord,
+  FinanceEntry,
+  OpeningHours,
+  ServiceItem,
+  Studio,
+  TechnicalProfile,
+} from "../../shared/types";
+import { DEFAULT_BOOKING_RULES, DEFAULT_OPENING_HOURS } from "../../shared/types";
+
+function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function normalizePhoneE164(input: string | null | undefined): string | null {
+  if (!input) return null;
+  const cleaned = input.replace(/[^\d+]/g, "");
+  if (!cleaned) return null;
+  if (cleaned.startsWith("+")) return cleaned;
+  if (cleaned.startsWith("00")) return `+${cleaned.slice(2)}`;
+  // Default Italia (+39) per numeri mobili locali da 9-10 cifre
+  if (cleaned.length >= 9 && cleaned.length <= 10 && cleaned.startsWith("3")) {
+    return `+39${cleaned}`;
+  }
+  return `+${cleaned}`;
+}
+
+export function mapStudioRow(row: Record<string, unknown>): Studio {
+  return {
+    id: String(row.id),
+    owner_user_id: String(row.owner_user_id),
+    name: String(row.name),
+    slug: String(row.slug),
+    category: (row.category as Studio["category"]) || "lash",
+    assistant_name: String(row.assistant_name || "Chiara"),
+    timezone: String(row.timezone || "Europe/Rome"),
+    opening_hours: safeParseJson<OpeningHours>(
+      row.opening_hours_json as string,
+      DEFAULT_OPENING_HOURS
+    ),
+    booking_rules: {
+      ...DEFAULT_BOOKING_RULES,
+      ...safeParseJson<Partial<BookingRules>>(row.booking_rules_json as string, {}),
+    },
+    owner_alert_whatsapp: (row.owner_alert_whatsapp as string) || null,
+    plan_tier: (row.plan_tier as Studio["plan_tier"]) || "pilot",
+    monthly_wa_reminder_cap: Number(row.monthly_wa_reminder_cap ?? 100),
+    created_at: String(row.created_at),
+  };
+}
+
+/**
+ * Tenant-scoped repository: EVERY query forces `studio_id = studioId` so cross-tenant
+ * data leaks are structurally impossible across D1 queries.
+ */
+export function withStudioScope(db: D1Database, studioId: string) {
+  return {
+    async getStudio(): Promise<Studio | null> {
+      const row = await db
+        .prepare("SELECT * FROM studios WHERE id = ?")
+        .bind(studioId)
+        .first<Record<string, unknown>>();
+      return row ? mapStudioRow(row) : null;
+    },
+
+    async updateStudio(patch: {
+      name?: string;
+      category?: string;
+      assistant_name?: string;
+      opening_hours?: OpeningHours;
+      booking_rules?: BookingRules;
+      owner_alert_whatsapp?: string | null;
+    }): Promise<Studio | null> {
+      const current = await this.getStudio();
+      if (!current) return null;
+      await db
+        .prepare(
+          `UPDATE studios
+           SET name = ?, category = ?, assistant_name = ?,
+               opening_hours_json = ?, booking_rules_json = ?, owner_alert_whatsapp = ?
+           WHERE id = ?`
+        )
+        .bind(
+          patch.name ?? current.name,
+          patch.category ?? current.category,
+          patch.assistant_name ?? current.assistant_name,
+          JSON.stringify(patch.opening_hours ?? current.opening_hours),
+          JSON.stringify(patch.booking_rules ?? current.booking_rules),
+          patch.owner_alert_whatsapp !== undefined
+            ? normalizePhoneE164(patch.owner_alert_whatsapp)
+            : current.owner_alert_whatsapp,
+          studioId
+        )
+        .run();
+      return this.getStudio();
+    },
+
+    async listServices(onlyActive = false): Promise<ServiceItem[]> {
+      const sql = onlyActive
+        ? "SELECT * FROM services WHERE studio_id = ? AND active = 1 ORDER BY sort_order ASC, name ASC"
+        : "SELECT * FROM services WHERE studio_id = ? ORDER BY sort_order ASC, name ASC";
+      const { results } = await db.prepare(sql).bind(studioId).all<Record<string, unknown>>();
+      return results.map((r) => ({
+        id: String(r.id),
+        studio_id: String(r.studio_id),
+        name: String(r.name),
+        description: (r.description as string) || null,
+        price_cents: Number(r.price_cents),
+        duration_minutes: Number(r.duration_minutes),
+        is_refill: Number(r.is_refill) === 1,
+        refill_weeks_recommended:
+          r.refill_weeks_recommended !== null ? Number(r.refill_weeks_recommended) : null,
+        active: Number(r.active) === 1,
+        sort_order: Number(r.sort_order),
+      }));
+    },
+
+    async getService(serviceId: string): Promise<ServiceItem | null> {
+      const r = await db
+        .prepare("SELECT * FROM services WHERE id = ? AND studio_id = ?")
+        .bind(serviceId, studioId)
+        .first<Record<string, unknown>>();
+      if (!r) return null;
+      return {
+        id: String(r.id),
+        studio_id: String(r.studio_id),
+        name: String(r.name),
+        description: (r.description as string) || null,
+        price_cents: Number(r.price_cents),
+        duration_minutes: Number(r.duration_minutes),
+        is_refill: Number(r.is_refill) === 1,
+        refill_weeks_recommended:
+          r.refill_weeks_recommended !== null ? Number(r.refill_weeks_recommended) : null,
+        active: Number(r.active) === 1,
+        sort_order: Number(r.sort_order),
+      };
+    },
+
+    async listClients(search?: string): Promise<ClientRecord[]> {
+      const query = search
+        ? `SELECT c.*,
+             (SELECT MAX(a.starts_at) FROM appointments a WHERE a.client_id = c.id AND a.studio_id = c.studio_id AND a.status = 'completed') AS last_appointment_at
+           FROM clients c
+           WHERE c.studio_id = ? AND (c.full_name LIKE ? OR c.phone_e164 LIKE ? OR c.ig_username LIKE ?)
+           ORDER BY c.full_name ASC`
+        : `SELECT c.*,
+             (SELECT MAX(a.starts_at) FROM appointments a WHERE a.client_id = c.id AND a.studio_id = c.studio_id AND a.status = 'completed') AS last_appointment_at
+           FROM clients c
+           WHERE c.studio_id = ?
+           ORDER BY c.full_name ASC`;
+
+      const stmt = search
+        ? db.prepare(query).bind(studioId, `%${search}%`, `%${search}%`, `%${search}%`)
+        : db.prepare(query).bind(studioId);
+
+      const { results } = await stmt.all<Record<string, unknown>>();
+      return results.map((r) => {
+        const lastAt = (r.last_appointment_at as string) || null;
+        let refillDate: string | null = null;
+        if (lastAt) {
+          const d = new Date(lastAt);
+          d.setDate(d.getDate() + 21); // default 3 settimane
+          refillDate = d.toISOString().slice(0, 10);
+        }
+        return {
+          id: String(r.id),
+          studio_id: String(r.studio_id),
+          full_name: String(r.full_name),
+          phone_e164: (r.phone_e164 as string) || null,
+          ig_username: (r.ig_username as string) || null,
+          notes: (r.notes as string) || null,
+          allergies: (r.allergies as string) || null,
+          technical_profile: safeParseJson<TechnicalProfile>(
+            r.technical_profile_json as string,
+            {}
+          ),
+          gdpr_health_consent_at: (r.gdpr_health_consent_at as string) || null,
+          photo_consent_at: (r.photo_consent_at as string) || null,
+          no_show_count: Number(r.no_show_count ?? 0),
+          created_at: String(r.created_at),
+          last_appointment_at: lastAt,
+          recommended_refill_date: refillDate,
+        };
+      });
+    },
+
+    async getClient(clientId: string): Promise<ClientRecord | null> {
+      const r = await db
+        .prepare("SELECT * FROM clients WHERE id = ? AND studio_id = ?")
+        .bind(clientId, studioId)
+        .first<Record<string, unknown>>();
+      if (!r) return null;
+      return {
+        id: String(r.id),
+        studio_id: String(r.studio_id),
+        full_name: String(r.full_name),
+        phone_e164: (r.phone_e164 as string) || null,
+        ig_username: (r.ig_username as string) || null,
+        notes: (r.notes as string) || null,
+        allergies: (r.allergies as string) || null,
+        technical_profile: safeParseJson<TechnicalProfile>(
+          r.technical_profile_json as string,
+          {}
+        ),
+        gdpr_health_consent_at: (r.gdpr_health_consent_at as string) || null,
+        photo_consent_at: (r.photo_consent_at as string) || null,
+        no_show_count: Number(r.no_show_count ?? 0),
+        created_at: String(r.created_at),
+      };
+    },
+
+    async listAppointments(fromIso?: string, toIso?: string): Promise<AppointmentRecord[]> {
+      let sql = `SELECT a.*, c.full_name AS client_name, c.phone_e164 AS client_phone, s.name AS service_name
+                 FROM appointments a
+                 LEFT JOIN clients c ON c.id = a.client_id AND c.studio_id = a.studio_id
+                 LEFT JOIN services s ON s.id = a.service_id AND s.studio_id = a.studio_id
+                 WHERE a.studio_id = ?`;
+      const params: unknown[] = [studioId];
+      if (fromIso) {
+        sql += " AND a.starts_at >= ?";
+        params.push(fromIso);
+      }
+      if (toIso) {
+        sql += " AND a.starts_at <= ?";
+        params.push(toIso);
+      }
+      sql += " ORDER BY a.starts_at ASC";
+      const { results } = await db
+        .prepare(sql)
+        .bind(...params)
+        .all<Record<string, unknown>>();
+      return results.map((r) => ({
+        id: String(r.id),
+        studio_id: String(r.studio_id),
+        client_id: String(r.client_id),
+        client_name: (r.client_name as string) || "Cliente",
+        client_phone: (r.client_phone as string) || null,
+        service_id: (r.service_id as string) || null,
+        service_name: (r.service_name as string) || null,
+        starts_at: String(r.starts_at),
+        ends_at: String(r.ends_at),
+        price_cents: Number(r.price_cents),
+        source: r.source as AppointmentRecord["source"],
+        status: r.status as AppointmentRecord["status"],
+        reminder_sent_at: (r.reminder_sent_at as string) || null,
+        confirmed_at: (r.confirmed_at as string) || null,
+        manage_token: String(r.manage_token),
+        notes: (r.notes as string) || null,
+        created_at: String(r.created_at),
+      }));
+    },
+
+    async listFinanceEntries(periodYm?: string): Promise<FinanceEntry[]> {
+      const sql = periodYm
+        ? "SELECT * FROM finance_entries WHERE studio_id = ? AND occurred_on LIKE ? ORDER BY occurred_on DESC, created_at DESC"
+        : "SELECT * FROM finance_entries WHERE studio_id = ? ORDER BY occurred_on DESC, created_at DESC LIMIT 100";
+      const stmt = periodYm
+        ? db.prepare(sql).bind(studioId, `${periodYm}%`)
+        : db.prepare(sql).bind(studioId);
+      const { results } = await stmt.all<Record<string, unknown>>();
+      return results.map((r) => ({
+        id: String(r.id),
+        studio_id: String(r.studio_id),
+        entry_type: r.entry_type as "income" | "expense",
+        amount_cents: Number(r.amount_cents),
+        category: String(r.category),
+        appointment_id: (r.appointment_id as string) || null,
+        occurred_on: String(r.occurred_on),
+        note: (r.note as string) || null,
+      }));
+    },
+  };
+}

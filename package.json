@@ -1,0 +1,37 @@
+{
+  "name": "aesthetic-book",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "deploy": "vite build && npx cf deploy --prebuilt --profile aesthetic-book",
+    "db:migrate:local": "npx cf d1 migrations apply aesthetic-book-db --local",
+    "db:migrate:remote": "npx cf d1 migrations apply a4d30e82-1cb3-4450-a5c0-f64e316ef8f7 --profile aesthetic-book"
+  },
+  "dependencies": {
+    "hono": "^4.7.0",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0-rc.5",
+    "@cloudflare/workers-types": "^4.20250214.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "cf": "^1.0.0-rc.5",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}
