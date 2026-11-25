@@ -37,6 +37,7 @@
 - [`docs/01-analisi-idea-e-mercato.md`](../docs/01-analisi-idea-e-mercato.md) — Analisi strategica e di mercato.
 - [`docs/04-piano-outreach-e-pilota.md`](../docs/04-piano-outreach-e-pilota.md) — Playbook Pilota → Outreach IG in 2 battute.
 - [`docs/05-email-conferma-pilota.md`](../docs/05-email-conferma-pilota.md) — Bozza email #3 alla sorella.
+- [`docs/06-guida-prerequisiti-business.pdf`](../docs/06-guida-prerequisiti-business.pdf) — Guida A4 B&N stampabile sui prerequisiti business (P.IVA, e-SIM, Meta, Stripe, GDPR/AI Act, scheda commercialista).
 - [`memory/decisions.md`](./decisions.md) — Registro decisioni (`DEC-001`..`DEC-010`).
 - [`memory/assumptions-and-experiments.md`](./assumptions-and-experiments.md) — Assunzioni, Test Card e Learning Card.
 - [`memory/changelog.md`](./changelog.md) — Log cronologico.

@@ -4,6 +4,13 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-11-25 — Guida PDF Prerequisiti Business per l'Avvio Commerciale
+
+- **Creata guida operativa stampabile in formato A4 bianco/nero ad alto contrasto** in [`docs/06-guida-prerequisiti-business.pdf`](../docs/06-guida-prerequisiti-business.pdf) (sorgente HTML in [`docs/06-guida-prerequisiti-business.html`](../docs/06-guida-prerequisiti-business.html), 9 pagine):
+  - Definita via `/grill-me` la struttura dedicata alla sorella con box affiancati **"Cosa fai tu"** vs **"Cosa faccio io (lato tecnico)"**.
+  - Confronto completo **P.IVA esistente del compagno (+ trasferimento futuro)** vs **nuova P.IVA propria al lancio**, inclusi i 4 attriti tecnici/fiscali del trasferimento (Stripe non trasferibile, nuova Meta Business Verification, migrazione e-SIM WhatsApp Cloud API, cessione asset).
+  - Coperti tutti i prerequisiti: validazione a costo zero pre-P.IVA, dominio dedicato (`DEC-011`) + Cloudflare Email Routing, e-SIM WhatsApp centrale "vergine" (`DEC-010`), Meta Business Verification & Instagram App Review (`DEC-003`), Stripe Billing €15,90/mese & €159/anno + fatturazione elettronica SDI + unit economics + reverse charge fatture estere, Privacy/Cookie/ToS/DPA + GDPR Art. 9 + EU AI Act Art. 50 (`DEC-007`), budget reale, break-even e **scheda stampabile per il commercialista** (8 domande con spazi appunti + checklist pre-vendita).
+
 ## 2026-11-25 — Milestone 2 Live: Agente AI "Nina", Webhook Instagram & Inbox PWA + Simulatore
 
 - **Implementata in parallelo la Milestone 2 (pronta prima ancora della P.IVA/Meta Business Verification):**

@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <title>Aesthetic-Book — Guida ai prerequisiti business per l'avvio commerciale</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      background: #ffffff;
+      color: #111111;
+      font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+      font-size: 8.8pt;
+      line-height: 1.42;
+      text-align: left;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .page {
+      width: 210mm;
+      height: 297mm;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      overflow: hidden;
+      page-break-after: always;
+      break-after: page;
+      background: #ffffff;
+    }
+
+    .page:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+
+    .page-header {
+      padding: 8.5mm 15mm 3mm;
+      border-bottom: 1pt solid #111111;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 7.8pt;
+      color: #555555;
+      letter-spacing: 0.02em;
+    }
+
+    .page-header-left {
+      font-weight: 700;
+      color: #111111;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .page-header-right {
+      font-weight: 600;
+      color: #444444;
+    }
+
+    .page-body {
+      padding: 5.5mm 15mm 4.5mm;
+      overflow: hidden;
+    }
+
+    .page-footer {
+      padding: 2.8mm 15mm 7.5mm;
+      border-top: 0.75pt solid #d4d4d4;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 7.4pt;
+      color: #555555;
+    }
+
+    .page-footer:empty {
+      display: none;
+    }
+
+    /* Typography */
+    h1 {
+      font-size: 20pt;
+      font-weight: 800;
+      line-height: 1.15;
+      color: #111111;
+      letter-spacing: -0.015em;
+    }
+
+    h2 {
+      font-size: 13.5pt;
+      font-weight: 800;
+      line-height: 1.2;
+      color: #111111;
+      margin-bottom: 2.5mm;
+    }
+
+    h2::after {
+      content: "";
+      display: block;
+      width: 22mm;
+      height: 1.2mm;
+      background: #111111;
+      margin-top: 2mm;
+    }
+
+    h3 {
+      font-size: 9.8pt;
+      font-weight: 700;
+      line-height: 1.25;
+      color: #111111;
+      margin-top: 3.2mm;
+      margin-bottom: 1.4mm;
+    }
+
+    p {
+      margin-bottom: 2.4mm;
+      color: #222222;
+    }
+
+    ul, ol {
+      margin-left: 4.5mm;
+      margin-bottom: 2.4mm;
+    }
+
+    li {
+      margin-bottom: 1.1mm;
+      color: #222222;
+    }
+
+    strong {
+      color: #000000;
+      font-weight: 700;
+    }
+
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 8pt;
+      background: #f2f2f2;
+      border: 0.5pt solid #d4d4d4;
+      padding: 0.3mm 1.1mm;
+      border-radius: 1mm;
+    }
+
+    .lede {
+      font-size: 9.4pt;
+      color: #333333;
+      margin-bottom: 3.5mm;
+      line-height: 1.44;
+    }
+
+    .eyebrow {
+      font-size: 7.5pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #555555;
+      margin-bottom: 1.5mm;
+    }
+
+    /* Cover specifics */
+    .cover-top {
+      padding: 14mm 15mm 0;
+    }
+
+    .cover-rule {
+      width: 100%;
+      height: 1.5pt;
+      background: #111111;
+      margin-bottom: 6mm;
+    }
+
+    .cover-subtitle {
+      font-size: 10.5pt;
+      color: #333333;
+      margin-top: 3.5mm;
+      margin-bottom: 5mm;
+      line-height: 1.45;
+      max-width: 168mm;
+    }
+
+    .stats-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4mm;
+      margin: 4mm 0 5mm;
+    }
+
+    .stat {
+      border-left: 2.5pt solid #111111;
+      padding: 1mm 0 1mm 3mm;
+      background: #fafafa;
+    }
+
+    .stat .big {
+      font-size: 13.5pt;
+      font-weight: 800;
+      color: #111111;
+      line-height: 1.1;
+    }
+
+    .stat .label {
+      font-size: 7.3pt;
+      font-weight: 600;
+      color: #555555;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-top: 1mm;
+    }
+
+    /* Boxes */
+    .box {
+      background: #f5f5f5;
+      border-left: 2.5pt solid #111111;
+      padding: 2.8mm 3.5mm;
+      margin: 2.8mm 0;
+    }
+
+    .box-outline {
+      background: #ffffff;
+      border: 0.8pt solid #111111;
+      padding: 2.8mm 3.5mm;
+      margin: 2.8mm 0;
+    }
+
+    .box-title {
+      font-size: 8.6pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #111111;
+      margin-bottom: 1.2mm;
+    }
+
+    /* Split role grid */
+    .role-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3.5mm;
+      margin-top: 3mm;
+    }
+
+    .role-card {
+      border: 0.75pt solid #b5b5b5;
+      padding: 2.6mm 3.2mm;
+      background: #ffffff;
+    }
+
+    .role-card.you {
+      border-top: 2.2pt solid #111111;
+      background: #fafafa;
+    }
+
+    .role-card.tech {
+      border-top: 2.2pt solid #666666;
+      background: #ffffff;
+    }
+
+    .role-tag {
+      font-size: 7.4pt;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #111111;
+      margin-bottom: 1.2mm;
+    }
+
+    .role-card ul {
+      margin-left: 4mm;
+      margin-bottom: 0;
+    }
+
+    .role-card li {
+      font-size: 8.2pt;
+      margin-bottom: 0.8mm;
+    }
+
+    /* Two columns */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4mm;
+      margin: 2mm 0;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 2.5mm 0 3mm;
+      font-size: 8.1pt;
+    }
+
+    th {
+      text-align: left;
+      font-weight: 700;
+      color: #111111;
+      background: #efefef;
+      border-top: 1pt solid #111111;
+      border-bottom: 1pt solid #111111;
+      padding: 1.7mm 2.2mm;
+      vertical-align: top;
+    }
+
+    td {
+      border-bottom: 0.5pt solid #d4d4d4;
+      padding: 1.6mm 2.2mm;
+      vertical-align: top;
+      color: #222222;
+    }
+
+    tr:last-child td {
+      border-bottom: 1pt solid #111111;
+    }
+
+    .num {
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Index table on cover */
+    .toc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2mm 6mm;
+      margin: 2.5mm 0 3.5mm;
+    }
+
+    .toc-item {
+      display: flex;
+      justify-content: space-between;
+      border-bottom: 0.5pt dotted #aaaaaa;
+      padding: 1mm 0;
+      font-size: 8.4pt;
+    }
+
+    .toc-item span:last-child {
+      font-weight: 700;
+      color: #111111;
+    }
+
+    /* Printable sheet elements */
+    .q-block {
+      border-bottom: 0.5pt solid #d4d4d4;
+      padding: 1.7mm 0 2mm;
+    }
+
+    .q-title {
+      font-size: 8.3pt;
+      font-weight: 700;
+      color: #111111;
+      margin-bottom: 1mm;
+    }
+
+    .q-notes {
+      border-bottom: 0.6pt dashed #999999;
+      height: 4.5mm;
+      margin-top: 0.5mm;
+    }
+
+    .check-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.2mm 5mm;
+      margin-top: 2mm;
+      font-size: 8pt;
+    }
+
+    .check-item {
+      display: flex;
+      gap: 1.8mm;
+      align-items: flex-start;
+    }
+
+    .muted {
+      color: #555555;
+      font-size: 8pt;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== PAGINA 1: COPERTINA & SOMMARIO ==================== -->
+  <section class="page">
+    <div class="cover-top">
+      <div class="eyebrow">Aesthetic-Book · Documento operativo interno · Edizione stampa</div>
+      <div class="cover-rule"></div>
+      <h1>Guida ai prerequisiti business per l'avvio commerciale</h1>
+      <p class="cover-subtitle">
+        Tutto quello che ti serve sapere — e fare in ordine — su Partita IVA, e-SIM dedicata,
+        dominio web, verifica Meta Business, incassi Stripe e tutela legale per trasformare
+        Aesthetic-Book da test nel tuo studio a prodotto pronto per la vendita.
+      </p>
+      <div class="stats-strip">
+        <div class="stat">
+          <div class="big">€0 – €25</div>
+          <div class="label">Spesa per il pilota</div>
+        </div>
+        <div class="stat">
+          <div class="big">€15,90</div>
+          <div class="label">Piano unico / mese</div>
+        </div>
+        <div class="stat">
+          <div class="big">4 – 6 sett.</div>
+          <div class="label">Tempi P.IVA + Meta</div>
+        </div>
+        <div class="stat">
+          <div class="big">Tu / Io</div>
+          <div class="label">Ruoli sempre separati</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-body">
+      <div class="box">
+        <div class="box-title">La regola d'oro: cosa NON devi pagare oggi</div>
+        <p style="margin-bottom: 0;">
+          Finché stiamo testando l'app sul tuo studio di Sassuolo e raccogliendo i primi riscontri dalle
+          colleghe, <strong>non devi aprire nessuna Partita IVA, non devi pagare abbonamenti fissi e non
+          devi firmare contratti</strong>. L'app è già online e funzionante per provare l'agenda, le schede
+          tecniche, il link di prenotazione e il simulatore dell'assistente "Nina". Le spese burocratiche
+          partono solo quando decidiamo di aprire le vendite a pagamento.
+        </p>
+      </div>
+
+      <h3>Indice della guida</h3>
+      <div class="toc-grid">
+        <div class="toc-item"><span>1. Copertina e regola d'oro</span><span>Pag. 1</span></div>
+        <div class="toc-item"><span>6. Incassi Stripe e fatturazione</span><span>Pag. 6</span></div>
+        <div class="toc-item"><span>2. Validazione a costo zero e mappa fasi</span><span>Pag. 2</span></div>
+        <div class="toc-item"><span>7. Privacy GDPR, ToS e EU AI Act</span><span>Pag. 7</span></div>
+        <div class="toc-item"><span>3. Partita IVA: ragazzo vs propria</span><span>Pag. 3</span></div>
+        <div class="toc-item"><span>8. Budget reale, break-even e roadmap</span><span>Pag. 8</span></div>
+        <div class="toc-item"><span>4. Dominio web, email ed e-SIM WhatsApp</span><span>Pag. 4</span></div>
+        <div class="toc-item"><span>9. Scheda commercialista e checklist</span><span>Pag. 9</span></div>
+        <div class="toc-item"><span>5. Verifica Meta, WhatsApp e Instagram</span><span>Pag. 5</span></div>
+        <div class="toc-item"><span></span><span></span></div>
+      </div>
+
+      <div class="box-outline">
+        <div class="box-title">Come leggere questa guida</div>
+        <p style="margin-bottom: 1.5mm;">
+          Ogni capitolo usa un linguaggio diretto e termina con due riquadri affiancati:
+        </p>
+        <ul style="margin-bottom: 0;">
+          <li><strong>Cosa fai tu (lato business):</strong> documenti, appuntamenti col commercialista, scelta SIM e intestazioni.</li>
+          <li><strong>Cosa faccio io (lato tecnico):</strong> configurazioni DNS, Cloudflare, Webhook Meta, Stripe e sicurezza.</li>
+        </ul>
+      </div>
+
+      <p class="muted" style="margin-top: 3mm;">
+        <strong>Nota informativa:</strong> questa guida ha scopo pratico e organizzativo (aggiornata a novembre 2026)
+        per prepararti al colloquio con il commercialista e al setup Meta. Le scelte fiscali definitive (codice ATECO,
+        regime forfettario/ordinario e inquadramento INPS) vanno sempre confermate dal commercialista prima dell'invio
+        delle pratiche.
+      </p>
+    </div>
+
+    <footer class="page-footer">
+      <span>Aesthetic-Book · Guida prerequisiti business</span>
+      <span>Novembre 2026 · Pagina 1 di 9</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGINA 2: FASE 0 & MAPPA PERCORSO ==================== -->
+  <section class="page">
+    <header class="page-header">
+      <span class="page-header-left">Aesthetic-Book · Prerequisiti Business</span>
+      <span class="page-header-right">02 · Validazione e mappa del percorso</span>
+    </header>
+
+    <div class="page-body">
+      <h2>Validare prima di spendere: cosa puoi fare già oggi</h2>
+      <p class="lede">
+        Prima di affrontare costi fissi o burocrazia, conviene capire chiaramente cosa funziona
+        <strong>senza Partita IVA</strong> e cosa invece si sblocca solo dopo la verifica aziendale.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 28%;">Funzionalità</th>
+            <th style="width: 36%;">Già attiva oggi (senza P.IVA)</th>
+            <th style="width: 36%;">Richiede P.IVA + Meta + Stripe</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Agenda &amp; Schede Tecniche</strong></td>
+            <td>Sì — calendario, regole orari, schede ciglia/unghie e foto clienti già live nella PWA.</td>
+            <td>—</td>
+          </tr>
+          <tr>
+            <td><strong>Link prenotazione bio IG</strong></td>
+            <td>Sì — pagina <code>/b/tuo-studio</code> e link cliente <code>/m/token</code> senza app da scaricare.</td>
+            <td>Consigliato dominio proprio (<code>€10/anno</code>) per evitare blocchi su reti Wi-Fi fisse.</td>
+          </tr>
+          <tr>
+            <td><strong>Assistente AI "Nina"</strong></td>
+            <td>Sì in simulazione (tab <em>Inbox → Prova Nina</em>) con il tuo listino reale di Sassuolo.</td>
+            <td>Risposta automatica reale su Instagram DM richiede Meta Verification + App Review.</td>
+          </tr>
+          <tr>
+            <td><strong>Promemoria WhatsApp</strong></td>
+            <td>Modalità prova (registra i promemoria in storico senza addebiti reali).</td>
+            <td>Invio reale ai cellulari delle clienti richiede numero dedicato + Business Verification.</td>
+          </tr>
+          <tr>
+            <td><strong>Vendita abbonamenti</strong></td>
+            <td>Puoi raccogliere interesse da colleghe (lista d'attesa / pre-adesioni senza incassare).</td>
+            <td>Incasso ricorrente a €15,90/mese con Stripe e fattura elettronica richiede P.IVA attiva.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>La sequenza esatta in 6 passi (per non bloccarti né sprecare soldi)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 8%;">Fase</th>
+            <th style="width: 28%;">Attività principale</th>
+            <th style="width: 34%;">Perché va fatta in questo momento</th>
+            <th style="width: 30%;">Prerequisito necessario</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1</strong></td>
+            <td>Pilota reale a Sassuolo + test su colleghe</td>
+            <td>Dimostra coi numeri reali che l'app riduce le buche prima di spendere in burocrazia.</td>
+            <td>Nessuno (app già online).</td>
+          </tr>
+          <tr>
+            <td><strong>2</strong></td>
+            <td>Incontro con il commercialista</td>
+            <td>Decidere chi intesta P.IVA (ragazzo vs tua), regime fiscale e contributi INPS reali.</td>
+            <td>Risultati pilota + scheda Pag. 9.</td>
+          </tr>
+          <tr>
+            <td><strong>3</strong></td>
+            <td>Dominio web + email + e-SIM</td>
+            <td>Danno un indirizzo serio all'app, creano la mail ufficiale e forniscono il numero vergine WA.</td>
+            <td>Nome brand confermato (~€20 totali).</td>
+          </tr>
+          <tr>
+            <td><strong>4</strong></td>
+            <td>Sito vetrina + Privacy / ToS</td>
+            <td>Meta controlla che il sito esista e riporti P.IVA, contatti e Privacy Policy nel footer.</td>
+            <td>Dominio + dati P.IVA definitivi.</td>
+          </tr>
+          <tr>
+            <td><strong>5</strong></td>
+            <td>Meta Verification + App Review</td>
+            <td>Sblocca WhatsApp Cloud API centrale e i DM automatici di Instagram ("Nina").</td>
+            <td>Visura/P.IVA + sito legale + e-SIM.</td>
+          </tr>
+          <tr>
+            <td><strong>6</strong></td>
+            <td>Stripe + Fatturazione + Lancio</td>
+            <td>Attiva il pagamento automatico mensile/annuale e l'emissione regolare delle fatture B2B.</td>
+            <td>P.IVA + conto dedicato + ToS.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="role-grid">
+        <div class="role-card you">
+          <div class="role-tag">Cosa fai tu ora</div>
+          <ul>
+            <li>Completi il tuo profilo in <em>Studio</em> (WhatsApp alert, ultimo orario 18:00, push PWA) e provi il simulatore di Nina.</li>
+            <li>Usi l'app 2–3 settimane sulle tue clienti per misurare quante buche recuperiamo.</li>
+            <li>Prenoti l'incontro col commercialista portando la Pagina 9 stampata.</li>
+          </ul>
+        </div>
+        <div class="role-card tech">
+          <div class="role-tag">Cosa faccio io</div>
+          <ul>
+            <li>Tengo aggiornata e funzionante la PWA su Cloudflare senza costi fissi.</li>
+            <li>Appena hai scelto dominio e intestazione P.IVA, preparo sito legale, DNS e configurazioni Meta/Stripe.</li>
+            <li>Ti preparo la lista di colleghe fuori provincia per i messaggi di validazione.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>Aesthetic-Book · Guida prerequisiti business</span>
+      <span>Novembre 2026 · Pagina 2 di 9</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGINA 3: CONFRONTO PARTITA IVA ==================== -->
+  <section class="page">
+    <header class="page-header">
+      <span class="page-header-left">Aesthetic-Book · Prerequisiti Business</span>
+      <span class="page-header-right">03 · Partita IVA: ragazzo vs propria</span>
+    </header>
+
+    <div class="page-body">
+      <h2>Partita IVA: usare quella del ragazzo o aprirne una tua?</h2>
+      <p class="lede">
+        Il dubbio è comprensibile: non vuoi pagare contributi fissi o commercialista prima di sapere se
+        l'app vende. Qui trovi il confronto onesto tra le due strade, inclusi i costi nascosti del "cambio
+        proprietario" successivo.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 22%;">Criterio</th>
+            <th style="width: 39%;">Opzione A · Usare P.IVA del ragazzo (e poi trasferire)</th>
+            <th style="width: 39%;">Opzione B · Aprire P.IVA tua (solo al momento della vendita)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Spese prima di guadagnare</strong></td>
+            <td><strong>Più basse subito</strong> se è già iscritto e fa solo una variazione ATECO (~€50–€150 una tantum).</td>
+            <td><strong>€0 finché non vendi:</strong> la apri solo dopo che il pilota e il pre-lancio confermano i primi paganti.</td>
+          </tr>
+          <tr>
+            <td><strong>Codice ATECO &amp; compatibilità</strong></td>
+            <td>Va aggiunto un ATECO secondario per software/SaaS (es. 62.01 / 63.11) e va verificato che la sua attività attuale non entri in conflitto.</td>
+            <td>Scegli subito l'ATECO giusto per vendita software/abbonamenti digitali, senza mescolare incassi di settori diversi.</td>
+          </tr>
+          <tr>
+            <td><strong>Regime fiscale &amp; tasse</strong></td>
+            <td>Se è in <strong>forfettario</strong>, i ricavi dell'app si sommano ai suoi verso il tetto di €85.000 e cambia il coefficiente se l'ATECO differisce.</td>
+            <td>Accesso pulito al <strong>forfettario</strong> (aliquota start-up 5% per i primi 5 anni se rispetti i requisiti), incassi separati.</td>
+          </tr>
+          <tr>
+            <td><strong>Contributi INPS</strong></td>
+            <td>Attenzione se è in Gestione Separata vs Artigiani/Commercianti: aggiungere attività commerciale può far scattare minimali (~€4.500/anno).</td>
+            <td>Da verificare col commercialista se l'attività SaaS rientra in Gestione Separata (solo % sull'incassato, €0 fissi) o Commercianti.</td>
+          </tr>
+          <tr>
+            <td><strong>Proprietà &amp; rapporto legale</strong></td>
+            <td>Formalmente titolare, incassi e responsabilità verso clienti/Fisco sono suoi; tu non risulti titolare finché non cedi.</td>
+            <td>Sei titolare dal giorno 1: marchio, contratto con le clienti, conto e responsabilità sono chiaramente tuoi.</td>
+          </tr>
+          <tr>
+            <td><strong>Trasferimento futuro a te</strong></td>
+            <td><strong>Complesso e costoso:</strong> non è un semplice "cambio nome", ma una cessione di ramo d'azienda/asset o chiusura e ri-sottoscrizione.</td>
+            <td><strong>Zero trasferimenti:</strong> l'infrastruttura che monti oggi resta identica anche con 200 clienti attive.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="box">
+        <div class="box-title">I 4 attriti nascosti se parti con la P.IVA del ragazzo e poi vuoi spostare tutto</div>
+        <ol style="margin-bottom: 0;">
+          <li><strong>Stripe NON consente il cambio di titolare fiscale:</strong> un account Stripe è legato in modo permanente a una singola P.IVA. Per passare a te dovrai aprire un nuovo account Stripe e <strong>far reinserire la carta di credito a tutte le estetiste abbonate</strong> (rischio alto di perdere clienti attive).</li>
+          <li><strong>Meta Business Verification va rifatta da capo:</strong> Meta verifica l'entità legale. Se cambia P.IVA, va verificato il nuovo Business Portfolio e migrata l'App con rischio di blocchi temporanei dei messaggi.</li>
+          <li><strong>Numero WhatsApp Cloud API:</strong> il numero della e-SIM va staccato dal vecchio Business Manager e riagganciato al nuovo (possibile fermo tecnico e ri-approvazione dei template).</li>
+          <li><strong>Cessione fiscale / proprietà intellettuale:</strong> quando passi un'app con clienti attive da una P.IVA all'altra, il commercialista deve giustificare fiscalmente il passaggio (cessione asset o contratto), evitando contestazioni.</li>
+        </ol>
+      </div>
+
+      <div class="box-outline">
+        <div class="box-title">Consiglio pratico equilibrato</div>
+        <p style="margin-bottom: 0;">
+          <strong>1)</strong> Prima valida gratis col pilota a Sassuolo e con 5–10 pre-adesioni reali senza incassare.
+          <strong>2)</strong> Se al commercialista risulta che la tua nuova P.IVA può stare in <strong>Gestione Separata</strong> (zero contributi fissi) o avere costi contenuti, <strong>apri la tua P.IVA al lancio</strong> ed evita il doppio lavoro.
+          <strong>3)</strong> Usa la P.IVA del ragazzo <strong>solo</strong> se lui è già iscritto a Camera di Commercio/Commercianti con costi fissi già pagati e il commercialista conferma che aggiungere l'ATECO costa quasi zero, accettando fin da subito che un eventuale cambio futuro richiederà di ri-collegare Stripe e Meta.
+        </p>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>Aesthetic-Book · Guida prerequisiti business</span>
+      <span>Novembre 2026 · Pagina 3 di 9</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGINA 4: DOMINIO, EMAIL & E-SIM ==================== -->
+  <section class="page">
+    <header class="page-header">
+      <span class="page-header-left">Aesthetic-Book · Prerequisiti Business</span>
+      <span class="page-header-right">04 · Dominio, email professionale ed e-SIM</span>
+    </header>
+
+    <div class="page-body">
+      <h2>Dominio web, email ufficiale ed e-SIM WhatsApp</h2>
+      <p class="lede">
+        Prima di chiedere la verifica a Meta, servono tre elementi tecnici semplici ma indispensabili:
+        un indirizzo web vero, un'email sul dominio e un numero di telefono pulito per i promemoria.
+      </p>
+
+      <h3>A. Perché serve un dominio dedicato (e non basta l'indirizzo attuale)</h3>
+      <ul>
+        <li><strong>Affidabilità in Italia:</strong> oggi l'app vive su <code>aesthetic-book.aesthetic-book.workers.dev</code>. Su alcune reti Wi-Fi di casa/negozio italiane i domini gratuiti <code>*.workers.dev</code> vengono bloccati da filtri di sicurezza dei provider.</li>
+        <li><strong>Obbligo Meta e fiducia clienti:</strong> Meta verifica che tu possieda davvero il dominio indicato nella Business Verification; inoltre le tue clienti cliccheranno molto più volentieri su un link come <code>aestheticbook.it/b/tuo-studio</code>.</li>
+        <li><strong>Costo reale ed email gratis:</strong> registrare un <code>.it</code> o <code>.com</code> costa circa <strong>€8 – €12/anno</strong>. Con Cloudflare Email Routing puoi creare caselle come <code>ciao@tuodominio.it</code> o <code>privacy@tuodominio.it</code> a <strong>€0/mese</strong>, inoltrate alla tua Gmail.</li>
+      </ul>
+
+      <h3>B. La e-SIM (o SIM fisica) dedicata per WhatsApp Cloud API</h3>
+      <p>
+        Abbiamo scelto l'architettura a <strong>numero centrale Aesthetic-Book</strong>: significa che né tu né
+        le future estetiste dovete collegare il vostro WhatsApp personale. Serve <strong>una sola SIM per tutta
+        la piattaforma</strong>, gestita direttamente dal nostro sistema.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 26%;">Requisito e-SIM</th>
+            <th style="width: 74%;">Regola pratica da rispettare</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Regola del numero "vergine"</strong></td>
+            <td>Il numero <strong>non deve essere collegato a nessun account WhatsApp o WhatsApp Business attivo</strong>. Se lo hai già usato su un telefono, va prima eliminato dall'app WhatsApp (<em>Impostazioni → Account → Elimina account</em>).</td>
+          </tr>
+          <tr>
+            <td><strong>e-SIM vs SIM fisica</strong></td>
+            <td>Vanno bene entrambe, purché possa ricevere <strong>1 SMS o 1 telefonata con il codice OTP a 6 cifre</strong> di Meta al momento dell'attivazione iniziale. Poi la SIM non trasmette nulla dal telefono: i messaggi partono dai server Meta.</td>
+          </tr>
+          <tr>
+            <td><strong>Operatore e piano</strong></td>
+            <td>Scegli una <strong>ricaricabile senza canone fisso / a consumo</strong> o una tariffa base low-cost (es. attivazione ~€5–€10 una tantum). Non serve traffico dati né minuti illimitati dopo la verifica.</td>
+          </tr>
+          <tr>
+            <td><strong>Intestazione &amp; scadenza</strong></td>
+            <td>Intestala a chi detiene l'attività o a un co-founder raggiungibile per l'OTP. Metti un promemoria in calendario ogni <strong>11 mesi</strong> per fare una ricarica minima (€5) ed evitare che l'operatore disattivi il numero!</td>
+          </tr>
+          <tr>
+            <td><strong>Nome mostrato alle clienti</strong></td>
+            <td>Su WhatsApp le clienti vedranno il nome verificato (es. <strong>Aesthetic-Book</strong>) con il messaggio firmato col nome dello studio (es. <em>"ti ricordiamo il tuo appuntamento da Lashesmakerkia..."</em>).</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="role-grid">
+        <div class="role-card you">
+          <div class="role-tag">Cosa fai tu</div>
+          <ul>
+            <li>Scegli con me il nome definitivo del dominio (es. <code>aestheticbook.it</code> o simile libero).</li>
+            <li>Attivi una nuova e-SIM / SIM ricaricabile economica (senza installarci sopra l'app WhatsApp!).</li>
+            <li>Ci passi il codice SMS a 6 cifre il giorno in cui colleghiamo il numero a Meta.</li>
+          </ul>
+        </div>
+        <div class="role-card tech">
+          <div class="role-tag">Cosa faccio io</div>
+          <ul>
+            <li>Acquisto/collego il dominio su Cloudflare, attivo HTTPS e creo le email <code>ciao@</code> e <code>privacy@</code>.</li>
+            <li>Aggiorno <code>APP_BASE_URL</code> e sposto il sito dal link temporaneo al dominio ufficiale.</li>
+            <li>Collego il numero e-SIM nella Meta App e imposto i webhook e il contatore cap 100/mese.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>Aesthetic-Book · Guida prerequisiti business</span>
+      <span>Novembre 2026 · Pagina 4 di 9</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGINA 5: META BUSINESS VERIFICATION ==================== -->
+  <section class="page">
+    <header class="page-header">
+      <span class="page-header-left">Aesthetic-Book · Prerequisiti Business</span>
+      <span class="page-header-right">05 · Meta Business Verification, WhatsApp e IG</span>
+    </header>
+
+    <div class="page-body">
+      <h2>Meta Business Verification, WhatsApp e Instagram DM</h2>
+      <p class="lede">
+        Per inviare promemoria automatici su WhatsApp e far rispondere "Nina" nei DM di Instagram in regola
+        con Meta, l'azienda deve superare due controlli ufficiali: la verifica aziendale e l'App Review.
+      </p>
+
+      <h3>I 3 passaggi dentro Meta (senza panico)</h3>
+      <ol>
+        <li><strong>Meta Business Portfolio:</strong> è la "cartella aziendale" su <code>business.facebook.com</code> che contiene la pagina Instagram, la nostra App tecnica e il numero WhatsApp centrale.</li>
+        <li><strong>Business Verification (verifica azienda):</strong> Meta controlla che l'attività esista davvero (P.IVA + sito web + dominio verificato) prima di sbloccare limiti reali su WhatsApp e l'accesso alle API avanzate.</li>
+        <li><strong>App Review (solo per Instagram DM):</strong> Meta controlla un breve video dimostrativo in cui mostriamo come "Nina" risponde ai DM in modo sicuro e trasparente. Per i soli promemoria WhatsApp su template approvati non serve App Review completa.</li>
+      </ol>
+
+      <h3>Documenti richiesti &amp; regola d'oro anti-rigetto</h3>
+      <div class="two-col">
+        <div class="box" style="margin: 0;">
+          <div class="box-title">Documenti da preparare</div>
+          <ul style="margin-bottom: 0;">
+            <li><strong>Visura Camerale</strong> recente (o certificato attribuzione P.IVA / attestato Agenzia Entrate).</li>
+            <li><strong>Documento d'identità</strong> valido del titolare della P.IVA.</li>
+            <li><strong>Sito web attivo</strong> sul dominio ufficiale con nome legale, indirizzo e P.IVA ben visibili nel footer + pagina Privacy Policy.</li>
+            <li><strong>Email aziendale</strong> sul dominio (es. <code>ciao@tuodominio.it</code>) o numero aziendale per ricevere il codice di verifica Meta.</li>
+          </ul>
+        </div>
+        <div class="box-outline" style="margin: 0;">
+          <div class="box-title">Motivo #1 di rifiuto: incoerenza nomi</div>
+          <p style="margin-bottom: 1.5mm;">
+            Meta rifiuta automaticamente le pratiche se <strong>anche un solo dato non combacia</strong> tra:
+          </p>
+          <ul style="margin-bottom: 0;">
+            <li>Ragione sociale / Nome sulla Visura Camerale</li>
+            <li>Dati inseriti nel Business Portfolio</li>
+            <li>Footer del sito web ufficiale</li>
+          </ul>
+          <p style="margin-top: 1.5mm; margin-bottom: 0;" class="muted">
+            Se usi una ditta individuale (es. "Maria Rossi"), il nome legale è "Maria Rossi", con eventuale dicitura commerciale "Maria Rossi — Aesthetic-Book".
+          </p>
+        </div>
+      </div>
+
+      <h3>I 2 paletti operativi Meta già integrati nel codice</h3>
+      <ul>
+        <li><strong>Finestra 24 ore su Instagram DM:</strong> Meta vieta di scrivere alle clienti su Instagram dopo 24 ore dal loro ultimo messaggio (pena blocco dell'account IG dello studio). Per questo "Nina" risponde subito in DM e poi sposta i promemoria del giorno prima su WhatsApp.</li>
+        <li><strong>Template WhatsApp "Utility" (no spam):</strong> i promemoria devono essere approvati da Meta come messaggi di servizio (<em>"Ciao Giulia, ti ricordiamo l'appuntamento..."</em> con i tasti <code>Confermo</code> / <code>Sposto</code> / <code>Disdico</code>), senza frasi promozionali, così costano ~€0,028 e restano dentro il cap da 100/mese.</li>
+      </ul>
+
+      <p class="muted">
+        <strong>Tempi realistici:</strong> 2–10 giorni lavorativi per la Business Verification (a volte chiedono un secondo documento) + 1–3 settimane per l'approvazione Instagram Messaging.
+      </p>
+
+      <div class="role-grid">
+        <div class="role-card you">
+          <div class="role-tag">Cosa fai tu (o il titolare P.IVA)</div>
+          <ul>
+            <li>Fornisci PDF della Visura Camerale / certificato P.IVA, indirizzo sede e documento d'identità.</li>
+            <li>Autorizzi l'accesso nel Business Portfolio e ci dai l'OTP ricevuto su email/telefono.</li>
+            <li>Mantieni il tuo profilo Instagram impostato come account Professionale (Business).</li>
+          </ul>
+        </div>
+        <div class="role-card tech">
+          <div class="role-tag">Cosa faccio io</div>
+          <ul>
+            <li>Configuro Business Portfolio, verifica DNS del dominio, Meta App e System User Token.</li>
+            <li>Carico i 2 template WhatsApp in italiano e collego i webhook firmati HMAC.</li>
+            <li>Registro il video screencast per l'App Review Instagram Messaging e carico i segreti su Cloudflare.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>Aesthetic-Book · Guida prerequisiti business</span>
+      <span>Novembre 2026 · Pagina 5 di 9</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGINA 6: INCASSI STRIPE & FATTURAZIONE ==================== -->
+  <section class="page">
+    <header class="page-header">
+      <span class="page-header-left">Aesthetic-Book · Prerequisiti Business</span>
+      <span class="page-header-right">06 · Incassi Stripe, conto e fatturazione</span>
+    </header>
+
+    <div class="page-body">
+      <h2>Incassi Stripe (€15,90/mese), conto dedicato e fatturazione</h2>
+      <p class="lede">
+        Per incassare abbonamenti in automatico ogni mese senza inseguire bonifici a mano, useremo
+        <strong>Stripe</strong> collegato alla P.IVA e a un software di fatturazione elettronica italiano.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 24%;">Elemento</th>
+            <th style="width: 76%;">Come funziona in pratica</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Stripe Billing (pagamenti)</strong></td>
+            <td>Gestisce carta di credito/debito, Apple Pay e addebito automatico mensile (<strong>€15,90/mese</strong>) o annuale (<strong>€159/anno</strong>, 2 mesi gratis). Non ha canone fisso: costa solo quando incassi (~<strong>1,5% + €0,25</strong> a transazione per carte europee). I fondi arrivano sul conto corrente in 3–5 giorni.</td>
+          </tr>
+          <tr>
+            <td><strong>Conto corrente dedicato</strong></td>
+            <td>Anche per una ditta individuale è fortemente consigliato tenere separati i movimenti dell'app da quelli personali (es. un conto online business/forfettario a canone €0 o pochi euro/mese) per semplificare la contabilità.</td>
+          </tr>
+          <tr>
+            <td><strong>Fatturazione elettronica SDI</strong></td>
+            <td>Stripe emette la ricevuta di pagamento, ma <strong>in Italia va inviata la fattura elettronica allo SDI</strong> verso la P.IVA dell'estetista abbonata (anche in regime forfettario, obbligatoria dal 2024). Si può automatizzare collegando Stripe a gestionali come Fatture in Cloud, Fiscozen o Fattura24.</td>
+          </tr>
+          <tr>
+            <td><strong>Forfettario vs Ordinario</strong></td>
+            <td><strong>In forfettario:</strong> niente IVA in fattura (€15,90 netti); sulle fatture oltre €77,47 (quindi sul piano annuale da €159) va applicata la <strong>marca da bollo virtuale da €2</strong>. <strong>In ordinario:</strong> va chiarito subito se il prezzo è <em>€15,90 IVA inclusa</em> (margine minore) o <em>€15,90 + IVA 22%</em> (€19,40 al mese).</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Conti chiari su ogni abbonamento da €15,90/mese (Unit Economics)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 52%;">Voce per singola estetista attiva / mese</th>
+            <th class="num" style="width: 20%;">Importo stimato</th>
+            <th style="width: 28%;">Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Incasso abbonamento mensile</td>
+            <td class="num"><strong>+ € 15,90</strong></td>
+            <td>Ipotizzando regime forfettario (no IVA)</td>
+          </tr>
+          <tr>
+            <td>Commissione Stripe (carta UE ~1,5% + €0,25)</td>
+            <td class="num">- € 0,49</td>
+            <td>Sul piano annuale €159 incide meno</td>
+          </tr>
+          <tr>
+            <td>Messaggi WhatsApp Utility (media realistica 60–100 msg/mese)</td>
+            <td class="num">- € 1,70 / € 2,80</td>
+            <td>Protetto da tetto massimo 100/mese</td>
+          </tr>
+          <tr>
+            <td>Intelligenza Artificiale (Gemini) + server Cloudflare</td>
+            <td class="num">- € 0,30</td>
+            <td>Infrastruttura ottimizzata a basso costo</td>
+          </tr>
+          <tr>
+            <td><strong>Margine lordo per cliente</strong> (prima di tasse, INPS e costi fissi)</td>
+            <td class="num"><strong>€ 12,30 – € 13,40</strong></td>
+            <td><strong>~77% – 84% di margine lordo</strong></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="box">
+        <div class="box-title">Attenzione alle fatture estere (Meta, Stripe, Cloudflare)</div>
+        <p style="margin-bottom: 0;">
+          Meta Ireland, Stripe Europe e Cloudflare emettono fatture UE/extra-UE senza IVA italiana.
+          <strong>Anche chi è in regime forfettario</strong> deve spesso versare l'IVA italiana tramite modello F24
+          (integrazione / <em>reverse charge</em>) entro il 16 del mese successivo: è un punto chiave da chiedere
+          subito al commercialista (domanda #7 della scheda finale).
+        </p>
+      </div>
+
+      <div class="role-grid">
+        <div class="role-card you">
+          <div class="role-tag">Cosa fai tu (con il titolare P.IVA)</div>
+          <ul>
+            <li>Apri il conto dedicato e completi l'identificazione KYC su Stripe (documento + IBAN + Visura).</li>
+            <li>Attivi il software di fatturazione elettronica indicato dal commercialista.</li>
+          </ul>
+        </div>
+        <div class="role-card tech">
+          <div class="role-tag">Cosa faccio io</div>
+          <ul>
+            <li>Integro Stripe Checkout / Billing nell'app per attivazione e rinnovo automatico.</li>
+            <li>Collego il blocco/avviso automatico in caso di mancato rinnovo e il webhook per le fatture.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>Aesthetic-Book · Guida prerequisiti business</span>
+      <span>Novembre 2026 · Pagina 6 di 9</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGINA 7: PRIVACY, GDPR, TOS & EU AI ACT ==================== -->
+  <section class="page">
+    <header class="page-header">
+      <span class="page-header-left">Aesthetic-Book · Prerequisiti Business</span>
+      <span class="page-header-right">07 · Privacy GDPR, Termini e EU AI Act</span>
+    </header>
+
+    <div class="page-body">
+      <h2>Privacy (GDPR Art. 9), Termini di Servizio ed EU AI Act</h2>
+      <p class="lede">
+        Lavorando nel mondo beauty gestiamo numeri di telefono, note sulle allergie alle colle e foto occhi
+        delle clienti. Mettere in regola questi aspetti fin da subito protegge te, l'estetista cliente e
+        supera i controlli di Meta e Stripe.
+      </p>
+
+      <h3>I 4 documenti legali necessari prima della vendita</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 28%;">Documento</th>
+            <th style="width: 72%;">A cosa serve e dove va pubblicato</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Privacy Policy</strong></td>
+            <td>Spiega quali dati raccogliamo dalle estetiste (anagrafica, P.IVA, email) e dalle loro clienti su delega. Va linkata nel footer del sito e nella Meta App.</td>
+          </tr>
+          <tr>
+            <td><strong>2. Cookie Policy</strong></td>
+            <td>Dichiara che usiamo solo cookie tecnici essenziali per il login della PWA (se non mettiamo pixel pubblicitari, non servono banner invasivi di tracciamento).</td>
+          </tr>
+          <tr>
+            <td><strong>3. Termini di Servizio (ToS)</strong></td>
+            <td>Regolano l'abbonamento B2B (€15,90/mese, disdetta, uso corretto dell'AI, limite dei 100 promemoria WhatsApp/mese e responsabilità in caso di guasti esterni Meta).</td>
+          </tr>
+          <tr>
+            <td><strong>4. Nomina DPA (Art. 28 GDPR)</strong></td>
+            <td>Clausola fondamentale: ogni estetista è <strong>Titolare del trattamento</strong> delle proprie clienti, mentre Aesthetic-Book agisce come <strong>Responsabile esterno (DPA)</strong>.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>3 tutele già progettate dentro Aesthetic-Book</h3>
+      <ul>
+        <li><strong>Dati particolari e foto occhi (Art. 9 GDPR):</strong> allergie (es. cianoacrilato), irritazioni e foto prima/dopo sono dati sensibili. Nell'app esistono già i due consensi digitali dedicati (trattamento note salute + foto private) e tutte le immagini sono salvate in storage privato <strong>europeo (Cloudflare EU)</strong>, mai accessibili da link pubblici.</li>
+        <li><strong>Trasparenza AI ed escalation sanitaria (Art. 50 EU AI Act):</strong> la legge europea vieta di far credere a una cliente che un bot sia una persona reale. "Nina" si presenta con tono caldo come <em>"assistente digitale dello studio"</em> e ha un blocco rigido pre-AI: se una cliente scrive <em>rossore, bruciore, gonfiore, allergia, pronto soccorso</em> o fa una contestazione, l'AI si ferma subito e avvisa la titolare via WhatsApp e notifica push.</li>
+        <li><strong>Nessun rischio fiscale / registratore telematico:</strong> il grafico <em>Entrate</em> mostra solo incassi stimati e valore salvato dalle buche per uso personale della titolare. Nei Termini di Servizio va ribadito che non sostituisce corrispettivi o fatturazione fiscale.</li>
+      </ul>
+
+      <div class="role-grid">
+        <div class="role-card you">
+          <div class="role-tag">Cosa fai tu</div>
+          <ul>
+            <li>Scegli (insieme al commercialista/legale o tramite servizio template come iubenda) l'opzione per generare Privacy, ToS e DPA intestati alla P.IVA.</li>
+            <li>Verifichi che i testi sui consensi in cabina siano chiari per una collega lashmaker.</li>
+          </ul>
+        </div>
+        <div class="role-card tech">
+          <div class="role-tag">Cosa faccio io</div>
+          <ul>
+            <li>Pubblico le pagine legali sul sito ufficiale, nella schermata di registrazione e nei link pubblici <code>/b/</code> e <code>/m/</code>.</li>
+            <li>Inserisco la casella di accettazione obbligatoria di ToS + DPA alla registrazione di ogni nuovo studio.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>Aesthetic-Book · Guida prerequisiti business</span>
+      <span>Novembre 2026 · Pagina 7 di 9</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGINA 8: BUDGET, BREAK-EVEN & ROADMAP ==================== -->
+  <section class="page">
+    <header class="page-header">
+      <span class="page-header-left">Aesthetic-Book · Prerequisiti Business</span>
+      <span class="page-header-right">08 · Budget reale, break-even e roadmap</span>
+    </header>
+
+    <div class="page-body">
+      <h2>Budget reale, punto di pareggio (break-even) e roadmap</h2>
+      <p class="lede">
+        Questa tabella separa con chiarezza ciò che serve per finire la prova gratuita a Sassuolo dalle spese
+        necessarie solo al momento della vendita commerciale.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 24%;">Fase di spesa</th>
+            <th style="width: 44%;">Voce di costo</th>
+            <th class="num" style="width: 18%;">Costo indicativo</th>
+            <th style="width: 14%;">Frequenza</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Oggi (Pilota Sassuolo)</strong></td>
+            <td>Hosting Cloudflare, DB europeo, storage foto R2, AI base</td>
+            <td class="num"><strong>€ 0 – € 5</strong></td>
+            <td>Al mese</td>
+          </tr>
+          <tr>
+            <td><strong>Lancio / Setup Meta</strong></td>
+            <td>Dominio web dedicato (<code>.it</code> / <code>.com</code>) + Email Routing</td>
+            <td class="num">€ 8 – € 12</td>
+            <td>All'anno</td>
+          </tr>
+          <tr>
+            <td><strong>Lancio / Setup Meta</strong></td>
+            <td>e-SIM / SIM ricaricabile dedicata per WhatsApp centrale</td>
+            <td class="num">€ 5 – € 15</td>
+            <td>Una tantum*</td>
+          </tr>
+          <tr>
+            <td><strong>Lancio commerciale</strong></td>
+            <td>Documenti legali (template iubenda / consulenza iniziale)</td>
+            <td class="num">€ 30 – € 300</td>
+            <td>Anno / Una t.</td>
+          </tr>
+          <tr>
+            <td><strong>Lancio commerciale</strong></td>
+            <td>Commercialista + gestionale fatture (es. forfettario online)</td>
+            <td class="num">€ 350 – € 800</td>
+            <td>All'anno</td>
+          </tr>
+          <tr>
+            <td><strong>Lancio commerciale</strong></td>
+            <td>Apertura P.IVA / variazione ATECO + eventuali diritti CCIAA</td>
+            <td class="num">€ 0 – € 150</td>
+            <td>Una tantum</td>
+          </tr>
+          <tr>
+            <td><strong>Variabile per cliente</strong></td>
+            <td>Stripe + WhatsApp Utility (cap 100) + Gemini AI per studio</td>
+            <td class="num">~€ 2,50 – € 3,60</td>
+            <td>Al mese / studio</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="muted" style="margin-top: -1.5mm;">
+        *Per mantenere attiva la SIM ricaricabile basta una ricarica minima (€5) ogni 11 mesi.
+      </p>
+
+      <h3>Quante estetiste servono per andare in pari (Break-even)?</h3>
+      <div class="two-col">
+        <div class="box" style="margin: 0;">
+          <div class="box-title">Scenario 1 · Gestione Separata (zero INPS fissi)</div>
+          <p style="margin-bottom: 1mm;">
+            Se i costi fissi annui sono ~€600 (commercialista + dominio + privacy + SIM), servono solo:
+          </p>
+          <p style="margin-bottom: 0;">
+            <strong>4 – 5 estetiste paganti</strong> a €15,90/mese per coprire interamente le spese fisse dell'anno!
+            Con 20 clienti restano ~€2.400/anno di margine prima delle imposte.
+          </p>
+        </div>
+        <div class="box-outline" style="margin: 0;">
+          <div class="box-title">Scenario 2 · INPS Commercianti (~€4.500/anno)</div>
+          <p style="margin-bottom: 1mm;">
+            Se scatta il minimale fisso INPS Commercianti (o ~€2.900 con riduzione 35% forfettaria), i costi fissi salgono a ~€3.500–€5.100/anno:
+          </p>
+          <p style="margin-bottom: 0;">
+            Servono <strong>24 – 35 estetiste attive</strong> solo per andare in pari. Per questo va chiarito prima col commercialista!
+          </p>
+        </div>
+      </div>
+
+      <h3>Roadmap cronologica (6 settimane)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 16%;">Periodo</th>
+            <th style="width: 44%;">Traguardo</th>
+            <th style="width: 40%;">Criterio di passaggio</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Sett. 1–2</strong></td>
+            <td>Pilota reale sul tuo studio a Sassuolo + simulatore Nina</td>
+            <td>Verifica pratica su agenda, schede e riduzione buche.</td>
+          </tr>
+          <tr>
+            <td><strong>Sett. 3</strong></td>
+            <td>Colloquio commercialista + 25–30 DM a colleghe fuori provincia</td>
+            <td>Decisione su P.IVA (tua vs ragazzo) + ≥ 5 colleghe interessate.</td>
+          </tr>
+          <tr>
+            <td><strong>Sett. 4</strong></td>
+            <td>Acquisto dominio, attivazione e-SIM, pratica P.IVA e testi legali</td>
+            <td>P.IVA attiva / Visura disponibile + sito vetrina online.</td>
+          </tr>
+          <tr>
+            <td><strong>Sett. 5–6</strong></td>
+            <td>Meta Business Verification, template WA, App Review IG e Stripe</td>
+            <td>Invio reale WA/IG attivo + primo pagamento di test superato.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <footer class="page-footer">
+      <span>Aesthetic-Book · Guida prerequisiti business</span>
+      <span>Novembre 2026 · Pagina 8 di 9</span>
+    </footer>
+  </section>
+
+  <!-- ==================== PAGINA 9: SCHEDA COMMERCIALISTA & CHECKLIST ==================== -->
+  <section class="page">
+    <header class="page-header">
+      <span class="page-header-left">Aesthetic-Book · Prerequisiti Business</span>
+      <span class="page-header-right">09 · Scheda per il commercialista</span>
+    </header>
+
+    <div class="page-body">
+      <h2>Scheda stampabile per il colloquio col commercialista</h2>
+      <div class="box" style="margin-top: 1.5mm; margin-bottom: 2.5mm; padding: 2.2mm 3mm;">
+        <div class="box-title">Sintesi da leggere al commercialista (30 secondi)</div>
+        <p style="margin-bottom: 0; font-size: 8.2pt;">
+          "Stiamo lanciando una web app italiana in abbonamento B2B per lashmaker ed estetiste (<strong>€15,90/mese</strong>
+          o <strong>€159/anno</strong>, incassi automatizzati via Stripe verso clienti con P.IVA italiane, nessuna app da
+          scaricare, nessun registratore fiscale incluso). I costi esterni principali sono infrastruttura Cloudflare,
+          commissioni Stripe e messaggi WhatsApp tramite Meta Ireland."
+        </p>
+      </div>
+
+      <div class="q-block">
+        <div class="q-title">☐ 1. Qual è il codice ATECO 2025 più adatto (vendita abbonamento software SaaS / servizi digitali)?</div>
+        <div class="q-notes"></div>
+      </div>
+      <div class="q-block">
+        <div class="q-title">☐ 2. Con questo ATECO si ricade in Gestione Separata INPS (zero fissi) o in Artigiani/Commercianti (minimali ~€4.500)? È applicabile la riduzione 35% o esenzione da altro lavoro?</div>
+        <div class="q-notes"></div>
+      </div>
+      <div class="q-block">
+        <div class="q-title">☐ 3. Conviene aprire una nuova P.IVA forfettaria (start-up 5%) al momento delle prime vendite oppure aggiungere l'ATECO sulla P.IVA esistente del mio compagno? (Verifica soglia €85k e compatibilità)</div>
+        <div class="q-notes"></div>
+      </div>
+      <div class="q-block">
+        <div class="q-title">☐ 4. Se partiamo con la sua P.IVA e tra 6–12 mesi trasferiamo clienti e app a una P.IVA mia, quanto costa fiscalmente l'operazione e ci sono rischi di cessione d'azienda?</div>
+        <div class="q-notes"></div>
+      </div>
+      <div class="q-block">
+        <div class="q-title">☐ 5. Conviene il prezzo €15,90 finito in forfettario o €15,90 + IVA in ordinario? Come gestiamo il bollo da €2 sul piano annuale da €159?</div>
+        <div class="q-notes"></div>
+      </div>
+      <div class="q-block">
+        <div class="q-title">☐ 6. Come automatizziamo la fattura elettronica SDI per ogni abbonamento incassato da Stripe (Fatture in Cloud / Fiscozen / altro)?</div>
+        <div class="q-notes"></div>
+      </div>
+      <div class="q-block">
+        <div class="q-title">☐ 7. Come gestiamo le fatture estere di Meta Ireland, Stripe e Cloudflare (reverse charge / integrazione IVA F24 entro il 16 del mese)?</div>
+        <div class="q-notes"></div>
+      </div>
+      <div class="q-block" style="border-bottom: none;">
+        <div class="q-title">☐ 8. In quanti giorni lavorativi avrò Visura Camerale e certificato P.IVA pronti per la verifica su Meta Business?</div>
+        <div class="q-notes"></div>
+      </div>
+
+      <div class="box-outline" style="margin-top: 2.5mm; margin-bottom: 0; padding: 2.5mm 3.2mm;">
+        <div class="box-title">Checklist finale "Pronti a vendere" (spunta prima del lancio)</div>
+        <div class="check-grid">
+          <div class="check-item"><span>☐</span><span>Pilota Sassuolo completato con numeri reali</span></div>
+          <div class="check-item"><span>☐</span><span>Meta Business Verification approvata</span></div>
+          <div class="check-item"><span>☐</span><span>Partita IVA attiva con ATECO corretto</span></div>
+          <div class="check-item"><span>☐</span><span>Template WhatsApp Utility approvati</span></div>
+          <div class="check-item"><span>☐</span><span>Dominio ufficiale + email <code>ciao@</code> attivi</span></div>
+          <div class="check-item"><span>☐</span><span>App Review Instagram DM approvata</span></div>
+          <div class="check-item"><span>☐</span><span>e-SIM dedicata collegata (numero vergine)</span></div>
+          <div class="check-item"><span>☐</span><span>Stripe + fatturazione elettronica collegati</span></div>
+          <div class="check-item"><span>☐</span><span>Privacy, Cookie, ToS e DPA online</span></div>
+          <div class="check-item"><span>☐</span><span>Primo abbonamento di prova testato</span></div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="page-footer">
+      <span>Aesthetic-Book · Scheda colloquio commercialista</span>
+      <span>Novembre 2026 · Pagina 9 di 9</span>
+    </footer>
+  </section>
+
+</body>
+</html>
