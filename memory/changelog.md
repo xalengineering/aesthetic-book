@@ -4,6 +4,15 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-11-25 — Milestone 2 Live: Agente AI "Nina", Webhook Instagram & Inbox PWA + Simulatore
+
+- **Implementata in parallelo la Milestone 2 (pronta prima ancora della P.IVA/Meta Business Verification):**
+  - Integrato `@google/genai` (`GoogleGenAI`, Gemini 2.5 Flash) in `src/server/ai/agent.ts` con Function Calling D1 (`list_services`, `get_available_slots`, `book_appointment`, `escalate_to_human`), supporto `AI_GATEWAY_BASE_URL` Cloudflare AI Gateway e fallback deterministico trasparente quando `GEMINI_API_KEY` non è impostata.
+  - Applicato Guardrail sanitario pre-LLM (`DEC-007`) su tutte le chat in entrata (pausa AI automatica + risposta neutra + notifica Push/WhatsApp alla titolare).
+  - Creato `src/server/instagram/client.ts` e aggiunti `GET/POST /api/webhooks/instagram` in `src/server/index.ts` (verifica `hub.verify_token`, firma HMAC `X-Hub-Signature-256`, finestra 24h Meta `DEC-003`, idempotenza `external_message_id`, auto-pausa 2h su `is_echo`).
+  - Aggiunti endpoint `/api/inbox*` e nuova pagina PWA `src/client/pages/InboxPage.tsx` (`/inbox`) con **Chat & Escalation** (takeover 1-tap `Riprendi AI / Metti in pausa AI`, risposta manuale, badge rosso escalation in navbar) e tab **Prova Nina (Simulatore)** connesso ai dati reali dello studio, più campo `Instagram Business Account ID` in `SettingsPage.tsx`.
+  - Aggiunti test in `tests/agent-instagram.test.ts` (15/15 test Vitest passati, `tsc --noEmit` 0 errori, `vite build` e deploy Cloudflare eseguiti).
+
 ## 2026-11-25 — Analisi Pricing €15,90 (`DEC-008`) & Aggiornamento Canale (`LC-002`)
 
 - **Input ricevuto:** Risposta della sorella all'email #2: accordo su tutto, assenza di una rete calda di colleghe a cui chiedere feedback, proposta di un piano unico da **€15,90/mese** invece di due piani (€9,90 + Pro).

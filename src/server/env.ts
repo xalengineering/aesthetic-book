@@ -12,6 +12,12 @@ export interface AppBindings {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  AI_GATEWAY_BASE_URL?: string;
+  IG_APP_SECRET?: string;
+  IG_VERIFY_TOKEN?: string;
+  IG_ACCESS_TOKEN?: string;
 }
 
 export interface AppVariables {

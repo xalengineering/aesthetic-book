@@ -15,6 +15,7 @@
     "db:migrate:remote": "npx cf d1 migrations apply a4d30e82-1cb3-4450-a5c0-f64e316ef8f7 --profile aesthetic-book"
   },
   "dependencies": {
+    "@google/genai": "^1.0.0",
     "hono": "^4.7.0",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",

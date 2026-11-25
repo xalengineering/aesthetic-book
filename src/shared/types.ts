@@ -35,8 +35,36 @@ export interface Studio {
   opening_hours: OpeningHours;
   booking_rules: BookingRules;
   owner_alert_whatsapp: string | null;
+  ig_account_id?: string | null;
   plan_tier: "pilot" | "solo_1590" | "studio_2990";
   monthly_wa_reminder_cap: number;
+  created_at: string;
+}
+
+export interface ConversationRecord {
+  id: string;
+  studio_id: string;
+  client_id: string | null;
+  channel: "instagram" | "whatsapp" | "web_sim";
+  external_user_id: string;
+  ai_paused: number;
+  ai_paused_until: string | null;
+  escalation_reason: string | null;
+  last_user_message_at: string | null;
+  created_at?: string;
+  client_name?: string | null;
+  last_message_body?: string | null;
+  last_message_sender?: "client" | "ai" | "owner" | "system" | null;
+  last_message_at?: string | null;
+}
+
+export interface MessageRecord {
+  id: string;
+  conversation_id: string;
+  sender: "client" | "ai" | "owner" | "system";
+  body: string;
+  external_message_id: string | null;
+  flagged_category: string | null;
   created_at: string;
 }
 

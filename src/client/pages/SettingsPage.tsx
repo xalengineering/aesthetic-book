@@ -23,6 +23,7 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
   const [category, setCategory] = useState(studio.category);
   const [assistantName, setAssistantName] = useState(studio.assistant_name);
   const [ownerWa, setOwnerWa] = useState(studio.owner_alert_whatsapp || "");
+  const [igAccountId, setIgAccountId] = useState(studio.ig_account_id || "");
   const [rules, setRules] = useState<BookingRules>(studio.booking_rules);
   const [hours, setHours] = useState<OpeningHours>(studio.opening_hours);
   const [services, setServices] = useState<ServiceItem[]>([]);
@@ -53,6 +54,7 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
         category,
         assistant_name: assistantName,
         owner_alert_whatsapp: ownerWa || null,
+        ig_account_id: igAccountId || null,
         booking_rules: rules,
         opening_hours: hours,
       }),
@@ -176,6 +178,17 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
               value={ownerWa}
               onChange={(e) => setOwnerWa(e.target.value)}
               placeholder="+39 333..."
+              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs text-stone-500 mb-1">
+              Instagram Business Account ID (opzionale, per DM automatici)
+            </label>
+            <input
+              value={igAccountId}
+              onChange={(e) => setIgAccountId(e.target.value)}
+              placeholder="Es. 17841400000000000"
               className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
             />
           </div>

@@ -16,7 +16,7 @@
 - **Category:** Vertical B2B Micro-SaaS / AI Assistant & Anti-No-Show per Beauty
 - **Platform:** Web App / PWA mobile-first (`DEC-002`) su **Cloudflare Workers + Static Assets** (`https://aesthetic-book.aesthetic-book.workers.dev`, account dedicato `cloudflare.carded208@passinbox.com`); lato cliente solo chat social + link web leggero `/b/:slug` e `/m/:token` senza download (`DEC-006`).
 - **Tech stack:** 100% Cloudflare (`DEC-009`) — Workers + Hono + React/Vite/Tailwind PWA + Cloudflare D1 (`aesthetic-book-db`, giurisdizione `eu`, UUID `a4d30e82-1cb3-4450-a5c0-f64e316ef8f7`) + Cloudflare R2 (`aesthetic-book-photos`, `eu`) + Cron Triggers (`0 * * * *`) + Web Push VAPID + WhatsApp Cloud API centrale (`DEC-010`) + Gemini 2.5 Flash (Milestone 2).
-- **Current state:** Milestone 0 & Milestone 1 completate (PWA Agenda, Schede tecniche modulari + foto GDPR, Grafico entrate/uscite & KPI Pilota, Link pubblico `/b/:slug` e `/m/:token`, Cron Anti-Buca WhatsApp con cap 100/mese, Guardrail sanitario testato).
+- **Current state:** Milestone 0, 1 e 2 completate in produzione su Cloudflare (PWA Agenda, Schede tecniche modulari + foto GDPR, Entrate/Uscite & KPI Pilota, Link pubblici `/b/:slug` e `/m/:token`, Cron Anti-Buca WhatsApp con cap 100/mese, Agente AI "Nina" su `@google/genai` Gemini 2.5 Flash + Guardrail sanitario + Webhook Instagram 24h + Inbox PWA `/inbox` con Simulatore Live). In attesa di P.IVA/Meta Business Verification + `GEMINI_API_KEY` per attivare l'invio reale su IG/WA.
 
 ## Market
 - **Target customer:** Lashmaker, onicotecniche e piccoli centri estetici in Italia che lavorano principalmente via social (Instagram) e gestiscono ancora gli appuntamenti su agenda cartacea.

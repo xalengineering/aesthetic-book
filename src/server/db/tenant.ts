@@ -50,6 +50,7 @@ export function mapStudioRow(row: Record<string, unknown>): Studio {
       ...safeParseJson<Partial<BookingRules>>(row.booking_rules_json as string, {}),
     },
     owner_alert_whatsapp: (row.owner_alert_whatsapp as string) || null,
+    ig_account_id: (row.ig_account_id as string) || null,
     plan_tier: (row.plan_tier as Studio["plan_tier"]) || "pilot",
     monthly_wa_reminder_cap: Number(row.monthly_wa_reminder_cap ?? 100),
     created_at: String(row.created_at),
@@ -77,6 +78,7 @@ export function withStudioScope(db: D1Database, studioId: string) {
       opening_hours?: OpeningHours;
       booking_rules?: BookingRules;
       owner_alert_whatsapp?: string | null;
+      ig_account_id?: string | null;
     }): Promise<Studio | null> {
       const current = await this.getStudio();
       if (!current) return null;
@@ -84,7 +86,8 @@ export function withStudioScope(db: D1Database, studioId: string) {
         .prepare(
           `UPDATE studios
            SET name = ?, category = ?, assistant_name = ?,
-               opening_hours_json = ?, booking_rules_json = ?, owner_alert_whatsapp = ?
+               opening_hours_json = ?, booking_rules_json = ?, owner_alert_whatsapp = ?,
+               ig_account_id = ?
            WHERE id = ?`
         )
         .bind(
@@ -96,6 +99,9 @@ export function withStudioScope(db: D1Database, studioId: string) {
           patch.owner_alert_whatsapp !== undefined
             ? normalizePhoneE164(patch.owner_alert_whatsapp)
             : current.owner_alert_whatsapp,
+          patch.ig_account_id !== undefined
+            ? (patch.ig_account_id ? patch.ig_account_id.trim() : null)
+            : (current.ig_account_id ?? null),
           studioId
         )
         .run();

@@ -1,13 +1,23 @@
 import React, { useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
-import { Calendar, Users, TrendingUp, Settings, LogOut, Link2, Check } from "lucide-react";
+import {
+  Calendar,
+  Users,
+  TrendingUp,
+  Settings,
+  LogOut,
+  Link2,
+  Check,
+  MessageCircle,
+} from "lucide-react";
 import { apiFetch } from "./lib/api";
-import type { Studio } from "../shared/types";
+import type { ConversationRecord, Studio } from "../shared/types";
 import AuthPage from "./pages/AuthPage";
 import CalendarPage from "./pages/CalendarPage";
 import ClientsPage from "./pages/ClientsPage";
 import FinancePage from "./pages/FinancePage";
 import SettingsPage from "./pages/SettingsPage";
+import InboxPage from "./pages/InboxPage";
 import PublicBookingPage from "./pages/PublicBookingPage";
 import ManageAppointmentPage from "./pages/ManageAppointmentPage";
 
@@ -19,6 +29,7 @@ export default function App() {
   const [studio, setStudio] = useState<Studio | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(!isPublicRoute);
   const [copied, setCopied] = useState(false);
+  const [escalationCount, setEscalationCount] = useState(0);
 
   useEffect(() => {
     if (isPublicRoute) {
@@ -30,6 +41,18 @@ export default function App() {
       .catch(() => setStudio(null))
       .finally(() => setCheckingAuth(false));
   }, [isPublicRoute]);
+
+  useEffect(() => {
+    if (!studio || isPublicRoute) return;
+    apiFetch<{ conversations: ConversationRecord[] }>("/api/inbox")
+      .then((res) => {
+        const count = res.conversations.filter(
+          (c) => c.ai_paused === 1 && Boolean(c.escalation_reason)
+        ).length;
+        setEscalationCount(count);
+      })
+      .catch(() => {});
+  }, [studio?.id, location.pathname, isPublicRoute]);
 
   if (isPublicRoute) {
     return (
@@ -66,10 +89,11 @@ export default function App() {
   }
 
   const navItems = [
-    { to: "/calendar", label: "Agenda", icon: Calendar },
-    { to: "/clients", label: "Clienti", icon: Users },
-    { to: "/finance", label: "Entrate", icon: TrendingUp },
-    { to: "/settings", label: "Studio", icon: Settings },
+    { to: "/calendar", label: "Agenda", icon: Calendar, badge: 0 },
+    { to: "/inbox", label: "Inbox", icon: MessageCircle, badge: escalationCount },
+    { to: "/clients", label: "Clienti", icon: Users, badge: 0 },
+    { to: "/finance", label: "Entrate", icon: TrendingUp, badge: 0 },
+    { to: "/settings", label: "Studio", icon: Settings, badge: 0 },
   ];
 
   return (
@@ -120,6 +144,11 @@ export default function App() {
               >
                 <Icon className="w-4 h-4" />
                 {item.label}
+                {item.badge > 0 && (
+                  <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {item.badge}
+                  </span>
+                )}
               </NavLink>
             );
           })}
@@ -130,6 +159,7 @@ export default function App() {
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-5">
         <Routes>
           <Route path="/calendar" element={<CalendarPage studio={studio} />} />
+          <Route path="/inbox" element={<InboxPage studio={studio} />} />
           <Route path="/clients" element={<ClientsPage studio={studio} />} />
           <Route path="/finance" element={<FinancePage />} />
           <Route
@@ -142,7 +172,7 @@ export default function App() {
 
       {/* Mobile Bottom Nav (PWA App-Like) */}
       <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-stone-200 pb-safe">
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -150,12 +180,15 @@ export default function App() {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-medium ${
+                  `relative flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-medium ${
                     isActive ? "text-rose-700" : "text-stone-500"
                   }`
                 }
               >
                 <Icon className="w-5 h-5" />
+                {item.badge > 0 && (
+                  <span className="absolute top-1.5 right-3 h-2 w-2 rounded-full bg-red-600" />
+                )}
                 <span>{item.label}</span>
               </NavLink>
             );

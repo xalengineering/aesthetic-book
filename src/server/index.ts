@@ -15,6 +15,8 @@ import { getAvailableSlots } from "./scheduling/slots";
 import { currentPeriodYm, runHourlyReminders } from "./cron/reminders";
 import { sendFreeformWhatsAppText, verifyMetaSignature } from "./whatsapp/client";
 import { notifyStudioOwner, sendWebPushToStudio } from "./notifications/webpush";
+import { handleIncomingStudioMessage } from "./ai/agent";
+import { isWithinInstagram24hWindow, sendInstagramDm } from "./instagram/client";
 import { DEFAULT_BOOKING_RULES, DEFAULT_OPENING_HOURS } from "../shared/types";
 
 const app = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
@@ -1276,6 +1278,296 @@ app.post("/api/webhooks/whatsapp", async (c) => {
   await runInBackground(c, processPromise);
 
   return c.json({ ok: true }, 200);
+});
+
+// ============================================================================
+// INBOX CONVERSAZIONI AI & SIMULATORE NINA (Protette)
+// ============================================================================
+app.get("/api/inbox", requireAuth, async (c) => {
+  const studioId = c.get("studioId");
+  const { results } = await c.env.DB.prepare(
+    `SELECT c.*,
+       cl.full_name AS client_name,
+       (SELECT m.body FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_message_body,
+       (SELECT m.sender FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_message_sender,
+       (SELECT m.created_at FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_message_at
+     FROM conversations c
+     LEFT JOIN clients cl ON cl.id = c.client_id AND cl.studio_id = c.studio_id
+     WHERE c.studio_id = ?
+     ORDER BY c.ai_paused DESC, COALESCE(c.last_user_message_at, '') DESC`
+  )
+    .bind(studioId)
+    .all<Record<string, unknown>>();
+
+  return c.json({ conversations: results });
+});
+
+app.get("/api/inbox/:id", requireAuth, async (c) => {
+  const studioId = c.get("studioId");
+  const convId = c.req.param("id");
+  const conv = await c.env.DB.prepare(
+    `SELECT c.*, cl.full_name AS client_name
+     FROM conversations c
+     LEFT JOIN clients cl ON cl.id = c.client_id AND cl.studio_id = c.studio_id
+     WHERE c.id = ? AND c.studio_id = ?
+     LIMIT 1`
+  )
+    .bind(convId, studioId)
+    .first<Record<string, unknown>>();
+
+  if (!conv) {
+    return c.json({ error: "Conversazione non trovata" }, 404);
+  }
+
+  const { results: messages } = await c.env.DB.prepare(
+    `SELECT * FROM messages
+     WHERE conversation_id = ?
+     ORDER BY created_at ASC, rowid ASC`
+  )
+    .bind(convId)
+    .all<Record<string, unknown>>();
+
+  const within24h =
+    conv.channel !== "instagram" ||
+    isWithinInstagram24hWindow(conv.last_user_message_at as string | null);
+
+  return c.json({ conversation: conv, messages, within24h });
+});
+
+app.post("/api/inbox/:id/toggle-ai", requireAuth, async (c) => {
+  const studioId = c.get("studioId");
+  const convId = c.req.param("id");
+  const body = await c.req.json<{ paused: boolean }>();
+  const paused = Boolean(body.paused);
+
+  const existing = await c.env.DB.prepare(
+    "SELECT id FROM conversations WHERE id = ? AND studio_id = ? LIMIT 1"
+  )
+    .bind(convId, studioId)
+    .first<{ id: string }>();
+
+  if (!existing) {
+    return c.json({ error: "Conversazione non trovata" }, 404);
+  }
+
+  if (paused) {
+    await c.env.DB.prepare(
+      "UPDATE conversations SET ai_paused = 1, ai_paused_until = NULL WHERE id = ? AND studio_id = ?"
+    )
+      .bind(convId, studioId)
+      .run();
+  } else {
+    await c.env.DB.prepare(
+      "UPDATE conversations SET ai_paused = 0, ai_paused_until = NULL, escalation_reason = NULL WHERE id = ? AND studio_id = ?"
+    )
+      .bind(convId, studioId)
+      .run();
+  }
+
+  return c.json({ ok: true, ai_paused: paused });
+});
+
+app.post("/api/inbox/:id/reply", requireAuth, async (c) => {
+  const studioId = c.get("studioId");
+  const convId = c.req.param("id");
+  const body = await c.req.json<{ text: string }>();
+  const text = body.text?.trim();
+  if (!text) {
+    return c.json({ error: "Il testo della risposta è obbligatorio" }, 400);
+  }
+
+  const conv = await c.env.DB.prepare(
+    "SELECT * FROM conversations WHERE id = ? AND studio_id = ? LIMIT 1"
+  )
+    .bind(convId, studioId)
+    .first<{
+      id: string;
+      channel: string;
+      external_user_id: string;
+      last_user_message_at: string | null;
+    }>();
+
+  if (!conv) {
+    return c.json({ error: "Conversazione non trovata" }, 404);
+  }
+
+  const studio = await withStudioScope(c.env.DB, studioId).getStudio();
+  if (!studio) {
+    return c.json({ error: "Studio non trovato" }, 404);
+  }
+
+  if (conv.channel === "instagram") {
+    if (!isWithinInstagram24hWindow(conv.last_user_message_at)) {
+      return c.json(
+        { error: "Finestra 24h Meta Instagram scaduta per questa conversazione" },
+        403
+      );
+    }
+    const igRes = await sendInstagramDm({
+      accessToken: c.env.IG_ACCESS_TOKEN,
+      igAccountId: studio.ig_account_id,
+      recipientId: conv.external_user_id,
+      text,
+    });
+    if (!igRes.ok) {
+      return c.json({ error: igRes.error || "Errore invio Instagram DM" }, 502);
+    }
+  }
+
+  await c.env.DB.prepare(
+    "INSERT INTO messages (id, conversation_id, sender, body) VALUES (?, ?, 'owner', ?)"
+  )
+    .bind(crypto.randomUUID(), convId, text)
+    .run();
+
+  const pauseUntilIso = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+  await c.env.DB.prepare(
+    `UPDATE conversations
+     SET ai_paused = 1, ai_paused_until = ?, escalation_reason = NULL
+     WHERE id = ? AND studio_id = ?`
+  )
+    .bind(pauseUntilIso, convId, studioId)
+    .run();
+
+  return c.json({ ok: true, ai_paused_until: pauseUntilIso });
+});
+
+app.post("/api/inbox/simulate", requireAuth, async (c) => {
+  const studioId = c.get("studioId");
+  const body = await c.req.json<{ message: string; externalUserId?: string }>();
+  const messageText = body.message?.trim();
+  if (!messageText) {
+    return c.json({ error: "Scrivi un messaggio da simulare" }, 400);
+  }
+
+  const studio = await withStudioScope(c.env.DB, studioId).getStudio();
+  if (!studio) {
+    return c.json({ error: "Studio non trovato" }, 404);
+  }
+
+  const result = await handleIncomingStudioMessage({
+    env: c.env,
+    studio,
+    channel: "web_sim",
+    externalUserId: body.externalUserId?.trim() || "sim-guest",
+    messageText,
+    senderDisplayName: "Simulatore Cliente",
+    enforce24hWindow: false,
+  });
+
+  return c.json(result);
+});
+
+// ============================================================================
+// INSTAGRAM MESSAGING WEBHOOK (Meta Verify + HMAC + 24h Window + IsEcho Pause)
+// ============================================================================
+app.get("/api/webhooks/instagram", (c) => {
+  const mode = c.req.query("hub.mode");
+  const token = c.req.query("hub.verify_token");
+  const challenge = c.req.query("hub.challenge") || "";
+  const expectedToken = c.env.IG_VERIFY_TOKEN || c.env.WA_VERIFY_TOKEN;
+
+  if (mode === "subscribe" && expectedToken && token === expectedToken) {
+    return c.text(challenge, 200);
+  }
+  return c.json({ error: "Forbidden" }, 403);
+});
+
+app.post("/api/webhooks/instagram", async (c) => {
+  const rawBody = await c.req.text();
+  const appSecret = c.env.IG_APP_SECRET || c.env.WA_APP_SECRET;
+  if (appSecret) {
+    const valid = await verifyMetaSignature(
+      rawBody,
+      c.req.header("x-hub-signature-256"),
+      appSecret
+    );
+    if (!valid) {
+      return c.json({ error: "Invalid Meta signature" }, 401);
+    }
+  }
+
+  let payload: {
+    object?: string;
+    entry?: Array<{
+      id?: string;
+      messaging?: Array<{
+        sender?: { id?: string };
+        recipient?: { id?: string };
+        timestamp?: number;
+        message?: { mid?: string; text?: string; is_echo?: boolean };
+      }>;
+    }>;
+  };
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return c.json({ error: "Invalid JSON payload" }, 400);
+  }
+
+  for (const entry of payload.entry || []) {
+    if (!entry.id) continue;
+    const studioRow = await c.env.DB.prepare(
+      "SELECT * FROM studios WHERE ig_account_id = ? LIMIT 1"
+    )
+      .bind(entry.id)
+      .first<Record<string, unknown>>();
+
+    if (!studioRow) continue;
+    const studio = mapStudioRow(studioRow);
+
+    for (const ev of entry.messaging || []) {
+      const msgText = ev.message?.text?.trim();
+      const mid = ev.message?.mid || null;
+
+      if (ev.message?.is_echo) {
+        const customerId = ev.recipient?.id;
+        if (!customerId) continue;
+        const pauseUntilIso = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+        await runInBackground(
+          c,
+          (async () => {
+            await c.env.DB.prepare(
+              `UPDATE conversations
+               SET ai_paused = 1, ai_paused_until = ?, escalation_reason = NULL
+               WHERE studio_id = ? AND channel = 'instagram' AND external_user_id = ?`
+            )
+              .bind(pauseUntilIso, studio.id, customerId)
+              .run();
+          })()
+        );
+        continue;
+      }
+
+      const senderId = ev.sender?.id;
+      if (!senderId || !msgText) continue;
+
+      await runInBackground(
+        c,
+        (async () => {
+          const res = await handleIncomingStudioMessage({
+            env: c.env,
+            studio,
+            channel: "instagram",
+            externalUserId: senderId,
+            messageText: msgText,
+            externalMessageId: mid,
+            enforce24hWindow: true,
+          });
+          if (res.replied && res.replyText) {
+            await sendInstagramDm({
+              accessToken: c.env.IG_ACCESS_TOKEN,
+              igAccountId: studio.ig_account_id || entry.id,
+              recipientId: senderId,
+              text: res.replyText,
+            });
+          }
+        })()
+      );
+    }
+  }
+
+  return c.json({ ok: true });
 });
 
 // ============================================================================
