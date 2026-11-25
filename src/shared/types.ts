@@ -16,6 +16,7 @@ export type OpeningHours = Record<string, [string, string][]>;
 
 export interface BookingRules {
   pause_minutes: number;
+  last_booking_time?: string | null; // es. "18:00" — ultimo orario di inizio prenotabile
   require_deposit: boolean;
   deposit_amount_eur: number;
   differentiate_refill_pricing: boolean;
@@ -152,6 +153,7 @@ export const DEFAULT_OPENING_HOURS: OpeningHours = {
 
 export const DEFAULT_BOOKING_RULES: BookingRules = {
   pause_minutes: 15,
+  last_booking_time: null,
   require_deposit: false,
   deposit_amount_eur: 0,
   differentiate_refill_pricing: false,

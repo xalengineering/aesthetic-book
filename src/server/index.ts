@@ -977,6 +977,7 @@ app.get("/api/public/studio/:slug/slots", async (c) => {
     durationMinutes: service.duration_minutes,
     pauseMinutes: studio.booking_rules.pause_minutes,
     existingAppointments: existing,
+    lastBookingTime: studio.booking_rules.last_booking_time,
     timeZone: studio.timezone,
   });
 

@@ -4,8 +4,8 @@
 **Ultimo aggiornamento:** `2026-11-25`  
 **URL Live (Cloudflare `cloudflare.carded208@passinbox.com`):** `https://aesthetic-book.aesthetic-book.workers.dev`  
 **In attesa di (*Waiting on*):**
-1. Feedback della sorella dopo il test dell'app live (`https://aesthetic-book.aesthetic-book.workers.dev`) + foto del listino prezzi definitivo (ha già confermato: Lun–Ven, primo appuntamento 09:00, ultimo max 18:00, durata media 90–120 min, pausa/margine 60 min tra appuntamenti, profilo IG già Business).
-2. Avvio **Meta Business Verification** (con P.IVA) + eventuale Custom Domain (`DEC-011`) per eliminare i blocchi ISP su `*.workers.dev` e attivare WhatsApp Cloud API / Instagram Messaging.
+1. Completamento ultimi dettagli studio pilota `Lashesmakerkia_sassuolo` (`owner_alert_whatsapp`, `Ultimo orario prenotabile = 18:00`, attivazione **Notifiche Push PWA** da *Studio* e 1ª prenotazione di test su `/b/lashesmakerkia-sassuolo`).
+2. Custom Domain (`DEC-011`) + **Meta Business Verification** (con P.IVA) + segreti WhatsApp Cloud API (`WA_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_APP_SECRET`) per attivare i promemoria Anti-Buca reali e l'App Review di Instagram Messaging (Milestone 2).
 
 ---
 
@@ -20,9 +20,9 @@
 ---
 
 ## Prossime 3 Azioni Immediate
-1. **Far registrare la sorella sull'URL live** (`https://aesthetic-book.aesthetic-book.workers.dev`) inviandole `docs/05-email-conferma-pilota.md`, configurare orari/listino reali di Sassuolo e installare la PWA sulla schermata Home del telefono.
-2. **Custom Domain + Meta Business Verification (in parallelo):** registrare un dominio dedicato (`DEC-011`, ~€8–10/anno su Cloudflare) per eliminare definitivamente i blocchi ISP/HSTS su `*.workers.dev` e avviare la *Meta Business Verification* (con P.IVA) + configurazione segreti WhatsApp Cloud API & VAPID.
-3. **Implementare Milestone 2 (AI "Chiara" 24/7 su Instagram DM):** webhook Instagram + Gemini 2.5 Flash + Inbox PWA con guardrail sanitario, pronto per andare live appena Meta approva l'App Review, poi raccogliere i risultati del pilota (`TC-002`) prima di avviare l'outreach `TC-001`.
+1. **Far impostare alla sorella su `/settings`:** `Ultimo orario prenotabile = 18:00`, il suo WhatsApp per gli alert, cliccare **Attiva Notifiche Push PWA** e fare 1 prenotazione di test dal link `/b/lashesmakerkia-sassuolo`.
+2. **Custom Domain + Meta Business Verification:** registrare un dominio dedicato (`DEC-011`, ~€8–10/anno su Cloudflare) e avviare la *Meta Business Verification* + configurazione WhatsApp Cloud API centrale (`WA_*` in `.dev.vars`).
+3. **Implementare Milestone 2 (AI "Nina" 24/7 su Instagram DM):** webhook Instagram + Gemini 2.5 Flash + Inbox PWA con guardrail sanitario, pronto per andare live appena Meta approva l'App Review.
 
 ---
 

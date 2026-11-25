@@ -71,4 +71,21 @@ describe("Slot Engine (Europe/Rome)", () => {
 
     expect(slots.map((s) => s.label_local)).toContain("10:00");
   });
+
+  it("rispetta l'ultimo orario prenotabile (lastBookingTime) anche per trattamenti brevi", () => {
+    const slots = getAvailableSlots({
+      dateStr: "2026-12-01",
+      openingHours: { "2": [["09:00", "20:00"]] },
+      durationMinutes: 40, // Laminazione ciglia
+      pauseMinutes: 60,
+      lastBookingTime: "18:00",
+      existingAppointments: [],
+      now: fixedNow,
+    });
+
+    const labels = slots.map((s) => s.label_local);
+    expect(labels).toContain("18:00");
+    expect(labels).not.toContain("18:30");
+    expect(labels).not.toContain("19:00");
+  });
 });

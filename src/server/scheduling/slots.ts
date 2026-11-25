@@ -94,6 +94,7 @@ export function getAvailableSlots(params: {
   durationMinutes: number;
   pauseMinutes: number;
   existingAppointments: ExistingSlot[];
+  lastBookingTime?: string | null;
   timeZone?: string;
   stepMinutes?: number;
   now?: Date;
@@ -104,6 +105,7 @@ export function getAvailableSlots(params: {
     durationMinutes,
     pauseMinutes,
     existingAppointments,
+    lastBookingTime = null,
     timeZone = "Europe/Rome",
     stepMinutes = 30,
     now = new Date(),
@@ -143,6 +145,10 @@ export function getAvailableSlots(params: {
   const pauseMs = Math.max(0, pauseMinutes) * 60_000;
   const stepMs = stepMinutes * 60_000;
   const minStartMs = now.getTime() + 15 * 60_000; // almeno 15 min di preavviso
+  const maxStartMs =
+    lastBookingTime && /^\d{2}:\d{2}$/.test(lastBookingTime)
+      ? localDateTimeToUtc(dateStr, lastBookingTime, timeZone).getTime()
+      : null;
 
   const results: AvailableSlot[] = [];
 
@@ -152,6 +158,7 @@ export function getAvailableSlots(params: {
 
     for (let cursor = rangeStartMs; cursor + durationMs <= rangeEndMs; cursor += stepMs) {
       if (cursor < minStartMs) continue;
+      if (maxStartMs !== null && cursor > maxStartMs) continue;
       const candidateEnd = cursor + durationMs;
 
       // Overlap check including pause buffer before and after existing bookings

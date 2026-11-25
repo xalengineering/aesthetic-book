@@ -92,6 +92,17 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
     setStatusMsg("Servizi di esempio caricati: puoi modificarli o eliminarli liberamente.");
   }
 
+  function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const rawData = atob(base64);
+    const output = new Uint8Array(new ArrayBuffer(rawData.length));
+    for (let i = 0; i < rawData.length; ++i) {
+      output[i] = rawData.charCodeAt(i);
+    }
+    return output;
+  }
+
   async function handleEnablePush() {
     if (!("Notification" in window) || !("serviceWorker" in navigator)) {
       setStatusMsg("Il tuo browser non supporta le notifiche push.");
@@ -110,7 +121,7 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: publicKey,
+      applicationServerKey: urlBase64ToUint8Array(publicKey),
     });
     await apiFetch("/api/push/subscribe", {
       method: "POST",
@@ -182,6 +193,33 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
               onChange={(e) => setRules({ ...rules, pause_minutes: Number(e.target.value) })}
               className="w-20 rounded-lg border border-stone-200 px-2.5 py-1 text-sm text-right"
             />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <div>
+              <span className="text-stone-700">Ultimo orario prenotabile (opzionale)</span>
+              <p className="text-[11px] text-stone-400">
+                Es. 18:00: blocca prenotazioni dopo quell'ora anche per trattamenti brevi.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="time"
+                value={rules.last_booking_time || ""}
+                onChange={(e) =>
+                  setRules({ ...rules, last_booking_time: e.target.value || null })
+                }
+                className="rounded-lg border border-stone-200 px-2.5 py-1 text-sm"
+              />
+              {rules.last_booking_time && (
+                <button
+                  type="button"
+                  onClick={() => setRules({ ...rules, last_booking_time: null })}
+                  className="text-[11px] text-stone-400 hover:text-stone-700"
+                >
+                  Rimuovi
+                </button>
+              )}
+            </div>
           </div>
           <label className="flex items-center justify-between text-sm text-stone-700">
             <span>Richiedi acconto per nuove clienti</span>

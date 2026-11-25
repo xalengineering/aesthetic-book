@@ -10,6 +10,10 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 - **Analisi svolta:**
   - Verificata la sostenibilità del piano unico **€15,90/mese**: regge con margine lordo ~73–78% (€9,50–€12,40/cliente/mese) a 3 condizioni: cap 80–100 promemoria WhatsApp *Utility*/mese (no SMS, no Marketing), COGS < €3,80/cliente/mese, acquisizione 100% organica (no paid ads B2B).
   - Sessione `/grill-me` sul piano di outreach: deciso di eseguire **prima il pilota sullo studio di Sassuolo (`TC-002`)** per avere credibilità reale, **poi** inviare 25–30 DM in 2 battute dal profilo IG della sorella a lashmaker/onicotecniche di altre città (zero concorrenza locale, zero tono da venditrice). Salvato playbook in `docs/04-piano-outreach-e-pilota.md`.
+- **Onboarding Studio Sorella + Regola `last_booking_time` + Chiavi VAPID Web Push:**
+  - Verificato in D1 l'onboarding autonomo dello studio pilota `Lashesmakerkia_sassuolo` (`slug: lashesmakerkia-sassuolo`, assistente rinominata `Nina`, orari Lun–Ven 09:00–20:00, pausa 60 min, tutti e 6 i trattamenti del listino inseriti).
+  - Aggiunto campo opzionale `last_booking_time` ("Ultimo orario prenotabile", es. `18:00`) in `BookingRules`, `slots.ts`, API pubblica `/slots`, `SettingsPage.tsx` e `tests/slots.test.ts` (11/11 test Vitest passati).
+  - Generate chiavi VAPID P-256 + `CRON_SECRET` in `.dev.vars` (git-ignored), aggiunta conversione `Uint8Array` lato client per iOS/Chrome e deployati i segreti su Cloudflare (`--secrets-file .dev.vars`).
 - **Sweep MCP `context7` & Studio Vuoto con Servizi Opzionali:**
   - Aggiunta in `AGENTS.md` la regola obbligatoria di consultazione del server MCP `context7` prima di modificare o revisionare codice.
   - Eseguito sweep `context7` su Hono, React Router v7 e Cloudflare Workers/R2: migrati gli import da `react-router-dom` a `react-router`, aggiunti `writeHttpMetadata`/`httpEtag` per R2, cleanup sessione D1 su `/api/auth/logout` con `deleteCookie` `secure`/`sameSite`, helper `runInBackground` sicuro su `c.executionCtx` e `satisfies ExportedHandler<AppBindings>`.
