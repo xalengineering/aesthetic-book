@@ -96,8 +96,17 @@ export function setSessionCookie(c: Parameters<typeof setCookie>[0], token: stri
   });
 }
 
+export function getSessionToken(c: Parameters<typeof getCookie>[0]): string | undefined {
+  return getCookie(c, SESSION_COOKIE);
+}
+
 export function clearSessionCookie(c: Parameters<typeof deleteCookie>[0]): void {
-  deleteCookie(c, SESSION_COOKIE, { path: "/" });
+  const isHttps = new URL(c.req.url).protocol === "https:";
+  deleteCookie(c, SESSION_COOKIE, {
+    path: "/",
+    secure: isHttps,
+    sameSite: "Lax",
+  });
 }
 
 export const requireAuth: MiddlewareHandler<{

@@ -1,9 +1,10 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { AppBindings, AppVariables } from "./env";
 import {
   clearSessionCookie,
   createSession,
   generateToken,
+  getSessionToken,
   hashPassword,
   requireAuth,
   setSessionCookie,
@@ -17,6 +18,17 @@ import { notifyStudioOwner, sendWebPushToStudio } from "./notifications/webpush"
 import { DEFAULT_BOOKING_RULES, DEFAULT_OPENING_HOURS } from "../shared/types";
 
 const app = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
+
+async function runInBackground(
+  c: Context<{ Bindings: AppBindings; Variables: AppVariables }>,
+  promise: Promise<unknown>
+): Promise<void> {
+  try {
+    c.executionCtx.waitUntil(promise);
+  } catch {
+    await promise;
+  }
+}
 
 function slugify(input: string): string {
   const base = input
@@ -99,63 +111,6 @@ app.post("/api/auth/register", async (c) => {
       JSON.stringify(DEFAULT_BOOKING_RULES),
       normalizePhoneE164(body.ownerWhatsapp)
     ),
-    // Servizi starter pronti per il pilota Lashmaker (modificabili in Impostazioni)
-    c.env.DB.prepare(
-      `INSERT INTO services (id, studio_id, name, description, price_cents, duration_minutes, is_refill, refill_weeks_recommended, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(
-      crypto.randomUUID(),
-      studioId,
-      "Extension Ciglia One-to-One",
-      "Primo impianto effetto naturale",
-      5500,
-      90,
-      0,
-      3,
-      1
-    ),
-    c.env.DB.prepare(
-      `INSERT INTO services (id, studio_id, name, description, price_cents, duration_minutes, is_refill, refill_weeks_recommended, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(
-      crypto.randomUUID(),
-      studioId,
-      "Extension Ciglia Volume 2D/3D",
-      "Primo impianto effetto volume",
-      6500,
-      120,
-      0,
-      3,
-      2
-    ),
-    c.env.DB.prepare(
-      `INSERT INTO services (id, studio_id, name, description, price_cents, duration_minutes, is_refill, refill_weeks_recommended, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(
-      crypto.randomUUID(),
-      studioId,
-      "Refill Extension Ciglia",
-      "Ritocco entro 3 settimane",
-      5000,
-      75,
-      1,
-      3,
-      3
-    ),
-    c.env.DB.prepare(
-      `INSERT INTO services (id, studio_id, name, description, price_cents, duration_minutes, is_refill, refill_weeks_recommended, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(
-      crypto.randomUUID(),
-      studioId,
-      "Laminazione Ciglia",
-      "Curvatura naturale e cheratina",
-      4500,
-      60,
-      0,
-      6,
-      4
-    ),
   ]);
 
   const session = await createSession(c.env.DB, userId, studioId);
@@ -198,6 +153,10 @@ app.post("/api/auth/login", async (c) => {
 });
 
 app.post("/api/auth/logout", async (c) => {
+  const token = getSessionToken(c);
+  if (token) {
+    await c.env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(token).run();
+  }
   clearSessionCookie(c);
   return c.json({ ok: true });
 });
@@ -227,6 +186,62 @@ app.put("/api/studio", requireAuth, async (c) => {
 app.get("/api/services", requireAuth, async (c) => {
   const services = await withStudioScope(c.env.DB, c.get("studioId")).listServices();
   return c.json({ services });
+});
+
+app.post("/api/services/seed-examples", requireAuth, async (c) => {
+  const studioId = c.get("studioId");
+  const repo = withStudioScope(c.env.DB, studioId);
+  const existing = await repo.listServices();
+  if (existing.length > 0) {
+    return c.json({ services: existing });
+  }
+
+  const studio = await repo.getStudio();
+  const category = studio?.category || "lash";
+
+  const presets: Record<
+    string,
+    Array<{ name: string; description: string; price_cents: number; duration_minutes: number; is_refill: number; refill_weeks: number | null }>
+  > = {
+    lash: [
+      { name: "Extension Ciglia Naturale (Esempio)", description: "Primo impianto classico", price_cents: 5000, duration_minutes: 90, is_refill: 0, refill_weeks: 3 },
+      { name: "Refill Ciglia (Esempio)", description: "Ritocco entro 3 settimane", price_cents: 4500, duration_minutes: 75, is_refill: 1, refill_weeks: 3 },
+      { name: "Laminazione Ciglia (Esempio)", description: "Curvatura naturale", price_cents: 3500, duration_minutes: 60, is_refill: 0, refill_weeks: 6 },
+    ],
+    nail: [
+      { name: "Semipermanente Mani (Esempio)", description: "Copertura unghie naturali", price_cents: 3000, duration_minutes: 60, is_refill: 0, refill_weeks: 3 },
+      { name: "Refill Gel / Acrygel (Esempio)", description: "Ritocco mensile", price_cents: 4500, duration_minutes: 90, is_refill: 1, refill_weeks: 3 },
+      { name: "Ricostruzione Unghie (Esempio)", description: "Allungamento completo", price_cents: 6000, duration_minutes: 120, is_refill: 0, refill_weeks: 3 },
+    ],
+    aesthetics: [
+      { name: "Pulizia Viso (Esempio)", description: "Trattamento base purificante", price_cents: 4500, duration_minutes: 60, is_refill: 0, refill_weeks: 4 },
+      { name: "Ceretta Gambe Complete + Inguine (Esempio)", description: "Epilazione classica", price_cents: 3500, duration_minutes: 45, is_refill: 0, refill_weeks: 4 },
+      { name: "Pedicure Estetico (Esempio)", description: "Cura piede e smalto", price_cents: 3000, duration_minutes: 45, is_refill: 0, refill_weeks: 4 },
+    ],
+  };
+
+  const list = presets[category] || presets.lash;
+  await c.env.DB.batch(
+    list.map((item, idx) =>
+      c.env.DB.prepare(
+        `INSERT INTO services (id, studio_id, name, description, price_cents, duration_minutes, is_refill, refill_weeks_recommended, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        crypto.randomUUID(),
+        studioId,
+        item.name,
+        item.description,
+        item.price_cents,
+        item.duration_minutes,
+        item.is_refill,
+        item.refill_weeks,
+        idx + 1
+      )
+    )
+  );
+
+  const services = await repo.listServices();
+  return c.json({ services }, 201);
 });
 
 app.post("/api/services", requireAuth, async (c) => {
@@ -531,9 +546,12 @@ app.get("/api/clients/:id/photos/:photoId", requireAuth, async (c) => {
   if (row.r2_key && c.env.PHOTOS) {
     const obj = await c.env.PHOTOS.get(row.r2_key);
     if (!obj) return c.json({ error: "File R2 mancante" }, 404);
-    return new Response(obj.body, {
-      headers: { "Content-Type": row.mime_type, "Cache-Control": "private, max-age=3600" },
-    });
+    const headers = new Headers();
+    obj.writeHttpMetadata(headers);
+    if (!headers.has("Content-Type")) headers.set("Content-Type", row.mime_type);
+    headers.set("etag", obj.httpEtag);
+    headers.set("Cache-Control", "private, max-age=3600");
+    return new Response(obj.body, { headers });
   }
 
   if (row.data_url) {
@@ -1124,7 +1142,8 @@ app.post("/api/public/manage/:token/cancel", async (c) => {
     .bind(appt.id, appt.studio_id)
     .run();
 
-  c.executionCtx?.waitUntil(
+  await runInBackground(
+    c,
     notifyStudioOwner(c.env, appt.studio_id, {
       title: "Disdetta anticipata ricevuta",
       body: `${appt.client_name} ha disdetto l'appuntamento del ${appt.starts_at.slice(0, 16).replace("T", " ")}. Lo slot è di nuovo libero!`,
@@ -1253,11 +1272,7 @@ app.post("/api/webhooks/whatsapp", async (c) => {
     }
   })();
 
-  if (c.executionCtx) {
-    c.executionCtx.waitUntil(processPromise);
-  } else {
-    await processPromise;
-  }
+  await runInBackground(c, processPromise);
 
   return c.json({ ok: true }, 200);
 });
@@ -1281,4 +1296,4 @@ export default {
   async scheduled(_controller: ScheduledController, env: AppBindings, ctx: ExecutionContext) {
     ctx.waitUntil(runHourlyReminders(env));
   },
-};
+} satisfies ExportedHandler<AppBindings>;

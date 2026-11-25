@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link } from "react-router";
 import { CheckCircle2, Sparkles, Clock } from "lucide-react";
 import { apiFetch, formatEuro } from "../lib/api";
 import type { ServiceItem } from "../../shared/types";

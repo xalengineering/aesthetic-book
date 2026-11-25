@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import { Calendar, Users, TrendingUp, Settings, LogOut, Link2, Check } from "lucide-react";
 import { apiFetch } from "./lib/api";
 import type { Studio } from "../shared/types";

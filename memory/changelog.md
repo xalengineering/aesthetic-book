@@ -10,6 +10,10 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 - **Analisi svolta:**
   - Verificata la sostenibilità del piano unico **€15,90/mese**: regge con margine lordo ~73–78% (€9,50–€12,40/cliente/mese) a 3 condizioni: cap 80–100 promemoria WhatsApp *Utility*/mese (no SMS, no Marketing), COGS < €3,80/cliente/mese, acquisizione 100% organica (no paid ads B2B).
   - Sessione `/grill-me` sul piano di outreach: deciso di eseguire **prima il pilota sullo studio di Sassuolo (`TC-002`)** per avere credibilità reale, **poi** inviare 25–30 DM in 2 battute dal profilo IG della sorella a lashmaker/onicotecniche di altre città (zero concorrenza locale, zero tono da venditrice). Salvato playbook in `docs/04-piano-outreach-e-pilota.md`.
+- **Sweep MCP `context7` & Studio Vuoto con Servizi Opzionali:**
+  - Aggiunta in `AGENTS.md` la regola obbligatoria di consultazione del server MCP `context7` prima di modificare o revisionare codice.
+  - Eseguito sweep `context7` su Hono, React Router v7 e Cloudflare Workers/R2: migrati gli import da `react-router-dom` a `react-router`, aggiunti `writeHttpMetadata`/`httpEtag` per R2, cleanup sessione D1 su `/api/auth/logout` con `deleteCookie` `secure`/`sameSite`, helper `runInBackground` sicuro su `c.executionCtx` e `satisfies ExportedHandler<AppBindings>`.
+  - Rimossi i prezzi starter precompilati dalla registrazione: i nuovi studi partono vuoti con pulsante opzionale **"Carica servizi di esempio"** in *Studio → Listino* (e limite pausa alzato a 120 min).
 - **Dati operativi studio Sassuolo & Sync Codeberg:**
   - Ricevuti orari e regole della sorella: Lun–Ven, primo appuntamento 09:00, ultimo max 18:00, durata media 90–120 min, margine/pausa 60 min tra appuntamenti, account IG già Business. Inviato link live per test PWA (attesa feedback + foto listino).
   - Aggiunta `DEC-011` (Custom Domain dedicato per eliminare blocchi ISP su `*.workers.dev`).

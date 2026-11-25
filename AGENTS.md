@@ -39,3 +39,4 @@ Mantieni questo *repo memory system* vivo e sincronizzato con i fatti emersi in 
    - Meta Instagram Messaging API ha finestra di **24 ore** (niente reminder proattivi a 24h o 3 settimane su IG DM).
    - I reminder WhatsApp Business API hanno costi per messaggio consegnato in Italia (proteggere i margini).
    - Nell'MVP niente funzioni fiscali/SDI ("fatturato" = solo dashboard privata di incassi stimati) e attenzione al GDPR Art. 9 per allergie/foto occhi.
+4. **Documentazione sempre aggiornata via MCP `context7`:** prima di scrivere, modificare o revisionare codice che utilizza librerie, SDK o runtime esterni (Hono, React, React Router, Tailwind CSS, Vite, Cloudflare Workers/D1/R2, Gemini SDK, Meta API), interroga sempre il server MCP `context7` (`resolve-library-id` → `query-docs`) per verificare firme, pattern e deprecazioni aggiornate.

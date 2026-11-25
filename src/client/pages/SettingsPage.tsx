@@ -83,6 +83,15 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
     await loadServices();
   }
 
+  async function handleSeedExampleServices() {
+    setStatusMsg(null);
+    const res = await apiFetch<{ services: ServiceItem[] }>("/api/services/seed-examples", {
+      method: "POST",
+    });
+    setServices(res.services);
+    setStatusMsg("Servizi di esempio caricati: puoi modificarli o eliminarli liberamente.");
+  }
+
   async function handleEnablePush() {
     if (!("Notification" in window) || !("serviceWorker" in navigator)) {
       setStatusMsg("Il tuo browser non supporta le notifiche push.");
@@ -168,7 +177,7 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
             <input
               type="number"
               min={0}
-              max={60}
+              max={120}
               value={rules.pause_minutes}
               onChange={(e) => setRules({ ...rules, pause_minutes: Number(e.target.value) })}
               className="w-20 rounded-lg border border-stone-200 px-2.5 py-1 text-sm text-right"
@@ -279,25 +288,41 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
       {/* Listino Servizi */}
       <div className="bg-white rounded-2xl border border-stone-200 p-5 space-y-4">
         <h2 className="text-base font-bold text-stone-900">Listino Trattamenti & Prezzi</h2>
-        <div className="divide-y divide-stone-100">
-          {services.map((s) => (
-            <div key={s.id} className="py-2.5 flex items-center justify-between text-sm">
-              <div>
-                <p className="font-semibold text-stone-900">{s.name}</p>
-                <p className="text-xs text-stone-500">
-                  {formatEuro(s.price_cents)} · {s.duration_minutes} min
-                  {s.is_refill ? " · Refill" : ""}
-                </p>
+        {services.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-stone-600">
+              Il tuo listino è vuoto: inserisci i tuoi trattamenti qui sotto oppure carica qualche
+              servizio di esempio da personalizzare.
+            </p>
+            <button
+              type="button"
+              onClick={handleSeedExampleServices}
+              className="shrink-0 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-semibold hover:bg-rose-100"
+            >
+              Carica servizi di esempio
+            </button>
+          </div>
+        ) : (
+          <div className="divide-y divide-stone-100">
+            {services.map((s) => (
+              <div key={s.id} className="py-2.5 flex items-center justify-between text-sm">
+                <div>
+                  <p className="font-semibold text-stone-900">{s.name}</p>
+                  <p className="text-xs text-stone-500">
+                    {formatEuro(s.price_cents)} · {s.duration_minutes} min
+                    {s.is_refill ? " · Refill" : ""}
+                  </p>
+                </div>
+                <button
+                  onClick={() => handleDeleteService(s.id)}
+                  className="text-stone-400 hover:text-red-600 p-1"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                onClick={() => handleDeleteService(s.id)}
-                className="text-stone-400 hover:text-red-600 p-1"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
 
         <form onSubmit={handleAddService} className="pt-3 border-t border-stone-100 space-y-2.5">
           <p className="text-xs font-bold text-stone-700">Aggiungi trattamento</p>
