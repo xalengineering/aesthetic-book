@@ -1,4 +1,5 @@
 import type { AppBindings } from "../env";
+import { validateWebPushEndpoint } from "../security";
 import { sendOwnerAlertTemplate } from "../whatsapp/client";
 
 function base64UrlEncode(input: Uint8Array | string): string {
@@ -66,7 +67,7 @@ export async function sendWebPushToStudio(
   if (results.length === 0) return { sent: 0, failed: 0 };
 
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
-    console.log("[WebPush dry-run]", studioId, notification);
+    console.log("[WebPush dry-run] studioId=%s subscriptions=%d", studioId, results.length);
     return { sent: results.length, failed: 0, dryRun: true };
   }
 
@@ -75,6 +76,10 @@ export async function sendWebPushToStudio(
   const subject = env.VAPID_SUBJECT || "mailto:xalengineering@proton.me";
 
   for (const sub of results) {
+    if (!validateWebPushEndpoint(sub.endpoint)) {
+      failed++;
+      continue;
+    }
     try {
       const origin = new URL(sub.endpoint).origin;
       const jwt = await createVapidJwt(

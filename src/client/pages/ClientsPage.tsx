@@ -7,12 +7,15 @@ import {
   Trash2,
   ArrowLeft,
   CalendarClock,
+  Download,
+  ShieldCheck,
 } from "lucide-react";
 import { apiFetch, compressImageToDataUrl, formatDateTimeIt } from "../lib/api";
 import type {
   AppointmentRecord,
   ClientPhoto,
   ClientRecord,
+  ConsentRecord,
   Studio,
   TechnicalProfile,
 } from "../../shared/types";
@@ -43,8 +46,12 @@ export default function ClientsPage({ studio }: Props) {
   const [notes, setNotes] = useState("");
   const [healthConsent, setHealthConsent] = useState(false);
   const [photoConsent, setPhotoConsent] = useState(false);
+  const [waOptOut, setWaOptOut] = useState(false);
+  const [processingRestricted, setProcessingRestricted] = useState(false);
+  const [consents, setConsents] = useState<ConsentRecord[]>([]);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   async function loadClients(q = search) {
@@ -59,6 +66,7 @@ export default function ClientsPage({ studio }: Props) {
       client: ClientRecord;
       history: AppointmentRecord[];
       photos: ClientPhoto[];
+      consents?: ConsentRecord[];
     }>(`/api/clients/${id}`);
     setDetail(res);
     setTech(res.client.technical_profile || {});
@@ -66,6 +74,9 @@ export default function ClientsPage({ studio }: Props) {
     setNotes(res.client.notes || "");
     setHealthConsent(Boolean(res.client.gdpr_health_consent_at));
     setPhotoConsent(Boolean(res.client.photo_consent_at));
+    setWaOptOut(Boolean(res.client.wa_reminder_opt_out));
+    setProcessingRestricted(Boolean(res.client.processing_restricted));
+    setConsents(res.consents || []);
   }
 
   useEffect(() => {
@@ -92,6 +103,10 @@ export default function ClientsPage({ studio }: Props) {
   async function handleSaveDetail(e: React.FormEvent) {
     e.preventDefault();
     if (!detail) return;
+    if (allergies.trim() && !healthConsent) {
+      setFeedback("Attiva il consenso GDPR Art. 9 per salvare note su allergie o sensibilità.");
+      return;
+    }
     setSaving(true);
     setFeedback(null);
     try {
@@ -103,14 +118,32 @@ export default function ClientsPage({ studio }: Props) {
           technical_profile: tech,
           gdpr_health_consent: healthConsent,
           photo_consent: photoConsent,
+          wa_reminder_opt_out: waOptOut,
+          processing_restricted: processingRestricted,
         }),
       });
-      setFeedback("Scheda tecnica salvata!");
+      setFeedback("Scheda tecnica e preferenze GDPR salvate!");
       await loadDetail(detail.client.id);
       await loadClients();
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : "Errore salvataggio scheda");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleExportClient() {
+    if (!detail) return;
+    const payload = await apiFetch<Record<string, unknown>>(
+      `/api/clients/${detail.client.id}/export`
+    );
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `cliente-${detail.client.id.slice(0, 8)}-gdpr.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   async function handlePhotoUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -143,6 +176,58 @@ export default function ClientsPage({ studio }: Props) {
     await loadDetail(detail.client.id);
   }
 
+  async function handleResetNoShows(client: ClientRecord) {
+    setFeedback(null);
+    await apiFetch(`/api/clients/${client.id}`, {
+      method: "PUT",
+      body: JSON.stringify({ no_show_count: 0, booking_blocked: false }),
+    });
+    setFeedback("Cliente sbloccata e contatore buche azzerato.");
+    await loadDetail(client.id);
+    await loadClients();
+  }
+
+  async function handleToggleBlock(client: ClientRecord, blocked: boolean) {
+    if (blocked) {
+      const ok = window.confirm(
+        `Bloccare "${client.full_name}"? Non potrà più prenotare online o tramite Nina e verrà invitata a chiamare lo studio.`
+      );
+      if (!ok) return;
+    }
+    setFeedback(null);
+    await apiFetch(`/api/clients/${client.id}`, {
+      method: "PUT",
+      body: JSON.stringify(
+        blocked ? { booking_blocked: true } : { booking_blocked: false, no_show_count: 0 }
+      ),
+    });
+    setFeedback(
+      blocked
+        ? "Cliente bloccata: non potrà prenotare online né con Nina."
+        : "Prenotazioni riabilitate per la cliente."
+    );
+    await loadDetail(client.id);
+    await loadClients();
+  }
+
+  async function handleDeleteClient(client: ClientRecord) {
+    const confirmed = window.confirm(
+      `Eliminare definitivamente "${client.full_name}"? Verranno rimossi anche la scheda tecnica, gli appuntamenti e le foto private (le voci già registrate in Entrate restano intatte).`
+    );
+    if (!confirmed) return;
+    setDeletingId(client.id);
+    try {
+      await apiFetch(`/api/clients/${client.id}`, { method: "DELETE" });
+      if (selectedId === client.id) {
+        setSelectedId(null);
+        setDetail(null);
+      }
+      await loadClients();
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   if (selectedId && detail) {
     const { client, history, photos } = detail;
     return (
@@ -160,19 +245,71 @@ export default function ClientsPage({ studio }: Props) {
         </button>
 
         <div className="bg-white rounded-2xl border border-stone-200 p-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <h2 className="text-lg font-bold text-stone-900">{client.full_name}</h2>
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold text-stone-900 break-words">{client.full_name}</h2>
               <p className="text-xs text-stone-500">
                 {client.phone_e164 || "Nessun numero"}
                 {client.ig_username ? ` · @${client.ig_username}` : ""}
               </p>
             </div>
-            {client.no_show_count > 0 && (
-              <span className="px-2.5 py-1 rounded-full bg-red-100 text-red-800 text-xs font-semibold">
-                {client.no_show_count} buche storiche
-              </span>
-            )}
+            {(() => {
+              const maxNoShows = studio.booking_rules.max_no_shows_before_block ?? 3;
+              const isAutoBlocked = maxNoShows > 0 && client.no_show_count >= maxNoShows;
+              const isBlocked = Boolean(client.booking_blocked) || isAutoBlocked;
+              return (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100 sm:border-0 sm:pt-0 sm:justify-end">
+                  {client.no_show_count > 0 && (
+                    <span className="px-2.5 py-1 rounded-full bg-red-100 text-red-800 text-xs font-semibold">
+                      {client.no_show_count} buche storiche
+                    </span>
+                  )}
+                  {isBlocked && (
+                    <span className="px-2.5 py-1 rounded-full bg-red-600 text-white text-xs font-semibold">
+                      Prenotazione bloccata
+                    </span>
+                  )}
+                  {isBlocked ? (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleBlock(client, false)}
+                      className="px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold"
+                    >
+                      Sblocca prenotazioni
+                    </button>
+                  ) : (
+                    <>
+                      {client.no_show_count > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleResetNoShows(client)}
+                          className="px-2.5 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100 text-xs font-semibold"
+                        >
+                          Azzera buche
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleBlock(client, true)}
+                        className="px-2.5 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 text-xs font-semibold"
+                      >
+                        Blocca prenotazioni
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    disabled={deletingId === client.id}
+                    onClick={() => handleDeleteClient(client)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold disabled:opacity-50"
+                    title="Elimina cliente"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {deletingId === client.id ? "Elimino..." : "Elimina"}
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -293,7 +430,7 @@ export default function ClientsPage({ studio }: Props) {
                 onChange={(e) => setHealthConsent(e.target.checked)}
                 className="rounded text-rose-700"
               />
-              Consenso GDPR registrato per dati allergie/sensibilità
+              Consenso GDPR Art. 9 per dati allergie/sensibilità
             </label>
             <label className="flex items-center gap-2 text-xs text-stone-700">
               <input
@@ -302,7 +439,25 @@ export default function ClientsPage({ studio }: Props) {
                 onChange={(e) => setPhotoConsent(e.target.checked)}
                 className="rounded text-rose-700"
               />
-              Consenso GDPR registrato per archivio foto prima/dopo
+              Consenso GDPR per archivio foto prima/dopo
+            </label>
+            <label className="flex items-center gap-2 text-xs text-stone-700">
+              <input
+                type="checkbox"
+                checked={waOptOut}
+                onChange={(e) => setWaOptOut(e.target.checked)}
+                className="rounded text-rose-700"
+              />
+              Disattiva promemoria WhatsApp 24h (opt-out cliente)
+            </label>
+            <label className="flex items-center gap-2 text-xs text-stone-700">
+              <input
+                type="checkbox"
+                checked={processingRestricted}
+                onChange={(e) => setProcessingRestricted(e.target.checked)}
+                className="rounded text-rose-700"
+              />
+              Limita trattamento (Art. 18 GDPR — sospende AI e promemoria)
             </label>
           </div>
 
@@ -388,6 +543,86 @@ export default function ClientsPage({ studio }: Props) {
             ))
           )}
         </div>
+
+        {/* Diritti GDPR & Registro Consensi */}
+        <div className="bg-white rounded-2xl border border-stone-200 p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-rose-700" />
+            <h3 className="text-sm font-bold text-stone-900">Diritti GDPR & Registro Consensi</h3>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-2 text-[11px] text-stone-500">
+            <p>
+              Consenso allergie (Art. 9):{" "}
+              <strong className="text-stone-800">
+                {client.gdpr_health_consent_at
+                  ? formatDateTimeIt(client.gdpr_health_consent_at)
+                  : "Non concesso"}
+              </strong>
+            </p>
+            <p>
+              Consenso foto:{" "}
+              <strong className="text-stone-800">
+                {client.photo_consent_at ? formatDateTimeIt(client.photo_consent_at) : "Non concesso"}
+              </strong>
+            </p>
+            <p>
+              Promemoria WhatsApp:{" "}
+              <strong className="text-stone-800">
+                {client.wa_reminder_opt_out
+                  ? "Disattivato (opt-out)"
+                  : client.wa_reminder_consent_at
+                    ? `Attivo (${formatDateTimeIt(client.wa_reminder_consent_at)})`
+                    : "Attivo"}
+              </strong>
+            </p>
+            <p>
+              Scadenza retention (24 mesi):{" "}
+              <strong className="text-stone-800">
+                {client.retention_expires_at ? client.retention_expires_at.slice(0, 10) : "24 mesi"}
+              </strong>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleExportClient}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold"
+            >
+              <Download className="w-3.5 h-3.5 text-rose-700" />
+              Esporta dati (JSON)
+            </button>
+            <button
+              type="button"
+              disabled={deletingId === client.id}
+              onClick={() => handleDeleteClient(client)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold disabled:opacity-50"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              {deletingId === client.id ? "Eliminazione..." : "Elimina cliente e foto (Art. 17)"}
+            </button>
+          </div>
+
+          {consents.length > 0 && (
+            <div className="pt-2 border-t border-stone-100 space-y-1">
+              <p className="text-[11px] font-semibold text-stone-600">
+                Ultimi eventi consenso registrati:
+              </p>
+              {consents.slice(0, 6).map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-center justify-between text-[11px] text-stone-500"
+                >
+                  <span>
+                    <code>{c.purpose}</code> · {c.granted ? "Concesso" : "Revocato/Negato"} (v
+                    {c.policy_version})
+                  </span>
+                  <span>{formatDateTimeIt(c.created_at)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     );
   }
@@ -454,17 +689,20 @@ export default function ClientsPage({ studio }: Props) {
 
       <div className="space-y-2.5">
         {clients.map((c) => (
-          <button
+          <div
             key={c.id}
-            onClick={() => setSelectedId(c.id)}
-            className="w-full text-left bg-white rounded-2xl border border-stone-200 p-4 hover:border-rose-300 transition flex items-center justify-between gap-3"
+            className="w-full bg-white rounded-2xl border border-stone-200 p-4 hover:border-rose-300 transition flex items-center justify-between gap-3"
           >
-            <div>
+            <button
+              type="button"
+              onClick={() => setSelectedId(c.id)}
+              className="flex-1 min-w-0 text-left"
+            >
               <p className="font-bold text-sm text-stone-900">{c.full_name}</p>
               <p className="text-xs text-stone-500">
                 {c.phone_e164 || "Senza telefono"}
-                {c.allergies && (
-                  <span className="text-red-600 font-medium"> · ⚠️ {c.allergies}</span>
+                {(c.has_allergies || c.allergies) && (
+                  <span className="text-red-600 font-medium"> · ⚠️ Allergie (vedi scheda)</span>
                 )}
               </p>
               {c.recommended_refill_date && (
@@ -473,13 +711,31 @@ export default function ClientsPage({ studio }: Props) {
                   Refill consigliato: {c.recommended_refill_date}
                 </p>
               )}
+            </button>
+            <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+              {(c.booking_blocked ||
+                ((studio.booking_rules.max_no_shows_before_block ?? 3) > 0 &&
+                  c.no_show_count >= (studio.booking_rules.max_no_shows_before_block ?? 3))) && (
+                <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[11px] font-semibold">
+                  Bloccata
+                </span>
+              )}
+              {c.no_show_count > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold">
+                  {c.no_show_count} buche
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={deletingId === c.id}
+                onClick={() => handleDeleteClient(c)}
+                className="p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50"
+                title={`Elimina ${c.full_name}`}
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
             </div>
-            {c.no_show_count > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold">
-                {c.no_show_count} buche
-              </span>
-            )}
-          </button>
+          </div>
         ))}
         {clients.length === 0 && (
           <div className="bg-white rounded-2xl border border-dashed border-stone-300 p-8 text-center text-xs text-stone-500">

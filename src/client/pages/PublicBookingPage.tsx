@@ -8,6 +8,7 @@ interface PublicStudioInfo {
   name: string;
   slug: string;
   category: string;
+  booking_rules?: { min_advance_hours?: number; max_advance_days?: number };
 }
 
 interface SlotItem {
@@ -27,12 +28,15 @@ export default function PublicBookingPage() {
     return tomorrow.toISOString().slice(0, 10);
   });
   const [slots, setSlots] = useState<SlotItem[]>([]);
+  const [closureLabel, setClosureLabel] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<SlotItem | null>(null);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [notes, setNotes] = useState("");
-  const [gdprConsent, setGdprConsent] = useState(false);
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [waReminderConsent, setWaReminderConsent] = useState(false);
   const [bookedToken, setBookedToken] = useState<string | null>(null);
+  const [bookedWithWa, setBookedWithWa] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingSlots, setLoadingSlots] = useState(false);
 
@@ -42,6 +46,11 @@ export default function PublicBookingPage() {
       .then((res) => {
         setStudio(res.studio);
         setServices(res.services);
+        const minH = res.studio.booking_rules?.min_advance_hours ?? 48;
+        const minD = new Date();
+        minD.setDate(minD.getDate() + Math.floor(minH / 24));
+        const minStr = minD.toISOString().slice(0, 10);
+        setDateStr((prev) => (prev < minStr ? minStr : prev));
       })
       .catch((err) => setError(err.message));
   }, [slug]);
@@ -50,10 +59,14 @@ export default function PublicBookingPage() {
     if (!slug || !selectedService || !dateStr) return;
     setLoadingSlots(true);
     setSelectedSlot(null);
-    apiFetch<{ slots: SlotItem[] }>(
+    setClosureLabel(null);
+    apiFetch<{ slots: SlotItem[]; closure_label?: string | null }>(
       `/api/public/studio/${slug}/slots?date=${dateStr}&serviceId=${selectedService.id}`
     )
-      .then((res) => setSlots(res.slots))
+      .then((res) => {
+        setSlots(res.slots);
+        setClosureLabel(res.closure_label ?? null);
+      })
       .finally(() => setLoadingSlots(false));
   }, [slug, selectedService, dateStr]);
 
@@ -70,9 +83,11 @@ export default function PublicBookingPage() {
           full_name: fullName,
           phone,
           notes,
-          gdpr_consent: gdprConsent,
+          privacy_acknowledged: privacyAccepted,
+          wa_reminder_consent: waReminderConsent,
         }),
       });
+      setBookedWithWa(waReminderConsent);
       setBookedToken(res.manage_token);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Errore prenotazione");
@@ -82,23 +97,28 @@ export default function PublicBookingPage() {
   if (bookedToken && studio && selectedService && selectedSlot) {
     return (
       <div className="min-h-screen bg-rose-50/50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-3xl border border-rose-100 p-6 text-center space-y-4">
-          <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
-          <h1 className="text-xl font-bold text-stone-900">Prenotazione confermata!</h1>
+        <div className="max-w-md w-full bg-white rounded-3xl border border-rose-100 p-6 text-center space-y-4 shadow-xs">
+          <Clock className="w-12 h-12 text-amber-500 mx-auto" />
+          <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-[11px] font-semibold text-amber-800 uppercase tracking-wide">
+            In attesa di conferma
+          </span>
+          <h1 className="text-xl font-bold text-stone-900">Prenotazione registrata!</h1>
           <p className="text-sm text-stone-600">
-            Ti aspettiamo da <strong>{studio.name}</strong> per{" "}
+            Abbiamo riservato il tuo posto da <strong>{studio.name}</strong> per{" "}
             <strong>{selectedService.name}</strong> il <strong>{dateStr}</strong> alle{" "}
             <strong>{selectedSlot.label_local}</strong>.
           </p>
-          <p className="text-xs text-stone-500">
-            Riceverai un promemoria automatico su WhatsApp 24 ore prima per confermare o spostare
-            con un tap.
+          <p className="text-xs text-stone-500 leading-relaxed">
+            Per <strong>confermare la tua presenza</strong> e visualizzare l'indirizzo esatto
+            dello studio, clicca sul pulsante qui sotto oppure usa il link che riceverai su
+            WhatsApp prima dell'appuntamento.
           </p>
           <Link
             to={`/m/${bookedToken}`}
-            className="inline-block w-full py-3 rounded-xl bg-rose-700 text-white text-sm font-semibold"
+            className="inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-sm font-semibold transition"
           >
-            Gestisci il tuo appuntamento
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            Conferma ora o gestisci appuntamento
           </Link>
         </div>
       </div>
@@ -150,21 +170,34 @@ export default function PublicBookingPage() {
         </div>
 
         {/* Step 2: Data & Orario */}
-        {selectedService && (
+        {selectedService && (() => {
+          const minAdvanceHours = studio?.booking_rules?.min_advance_hours ?? 48;
+          const minD = new Date();
+          minD.setDate(minD.getDate() + Math.floor(minAdvanceHours / 24));
+          const minDateStr = minD.toISOString().slice(0, 10);
+          const maxAdvanceDays = studio?.booking_rules?.max_advance_days ?? 30;
+          const maxD = new Date();
+          maxD.setDate(maxD.getDate() + maxAdvanceDays);
+          const maxDateStr = maxD.toISOString().slice(0, 10);
+          return (
           <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-3">
             <p className="text-xs font-bold text-stone-500 uppercase">2. Scegli giorno e ora</p>
             <input
               type="date"
               value={dateStr}
-              min={new Date().toISOString().slice(0, 10)}
+              min={minDateStr}
+              max={maxDateStr}
               onChange={(e) => setDateStr(e.target.value)}
               className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
             />
+            <p className="text-[11px] text-stone-400">
+              Prenotabile da {minAdvanceHours}h fino a {maxAdvanceDays} giorni prima (entro il {maxDateStr}).
+            </p>
             {loadingSlots ? (
               <p className="text-xs text-stone-400">Verifica disponibilità...</p>
             ) : slots.length === 0 ? (
               <p className="text-xs text-stone-500">
-                Nessun orario libero in questa giornata. Prova un altro giorno!
+                {closureLabel || "Tutti gli orari di questa giornata sono già occupati. Prova un altro giorno!"}
               </p>
             ) : (
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -185,7 +218,8 @@ export default function PublicBookingPage() {
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
 
         {/* Step 3: Dati cliente */}
         {selectedSlot && (
@@ -215,27 +249,51 @@ export default function PublicBookingPage() {
               placeholder="Note (es. hai già extension fatte altrove?)"
               className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
             />
-            <label className="flex items-start gap-2 text-xs text-stone-600">
-              <input
-                type="checkbox"
-                required
-                checked={gdprConsent}
-                onChange={(e) => setGdprConsent(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span>
-                Acconsento al trattamento dei dati per la gestione dell'appuntamento e l'invio del
-                promemoria WhatsApp 24h prima.
-              </span>
-            </label>
+            <div className="space-y-2.5 pt-1">
+              <label className="flex items-start gap-2 text-xs text-stone-700">
+                <input
+                  type="checkbox"
+                  required
+                  checked={privacyAccepted}
+                  onChange={(e) => setPrivacyAccepted(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Ho letto la{" "}
+                  <Link to="/privacy" className="text-rose-700 underline font-medium">
+                    Privacy Policy (v2.0)
+                  </Link>{" "}
+                  per la gestione della prenotazione (obbligatorio).
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-xs text-stone-600">
+                <input
+                  type="checkbox"
+                  checked={waReminderConsent}
+                  onChange={(e) => setWaReminderConsent(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span>
+                  Desidero ricevere il promemoria automatico su WhatsApp 24 ore prima
+                  dell'appuntamento per confermare o spostare con un tap (facoltativo, revocabile
+                  in qualsiasi momento).
+                </span>
+              </label>
+            </div>
             <button
               type="submit"
               className="w-full py-3 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-semibold text-sm"
             >
-              Conferma Prenotazione ({selectedSlot.label_local})
+              Prenota appuntamento ({selectedSlot.label_local})
             </button>
           </form>
         )}
+
+        <div className="text-center pt-2">
+          <Link to="/privacy" className="text-[11px] text-stone-400 hover:text-rose-700 underline">
+            Privacy Policy
+          </Link>
+        </div>
       </div>
     </div>
   );

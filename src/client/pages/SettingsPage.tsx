@@ -1,11 +1,19 @@
 import React, { useEffect, useState } from "react";
-import { Bell, Plus, Trash2, Save } from "lucide-react";
+import { Link } from "react-router";
+import { Bell, Plus, Trash2, Save, ShieldCheck, Download } from "lucide-react";
 import { apiFetch, formatEuro } from "../lib/api";
-import type { BookingRules, OpeningHours, ServiceItem, Studio } from "../../shared/types";
+import type {
+  BookingRules,
+  OpeningHours,
+  ServiceItem,
+  Studio,
+  StudioClosureEntry,
+} from "../../shared/types";
 
 interface Props {
   studio: Studio;
   onStudioUpdated: (studio: Studio) => void;
+  onAccountDeleted?: () => void;
 }
 
 const DAY_LABELS: Array<{ key: string; label: string }> = [
@@ -18,16 +26,25 @@ const DAY_LABELS: Array<{ key: string; label: string }> = [
   { key: "0", label: "Domenica" },
 ];
 
-export default function SettingsPage({ studio, onStudioUpdated }: Props) {
+export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted }: Props) {
   const [name, setName] = useState(studio.name);
   const [category, setCategory] = useState(studio.category);
   const [assistantName, setAssistantName] = useState(studio.assistant_name);
   const [ownerWa, setOwnerWa] = useState(studio.owner_alert_whatsapp || "");
   const [igAccountId, setIgAccountId] = useState(studio.ig_account_id || "");
+  const [address, setAddress] = useState(studio.address || "");
+  const [addressNotes, setAddressNotes] = useState(studio.address_notes || "");
   const [rules, setRules] = useState<BookingRules>(studio.booking_rules);
   const [hours, setHours] = useState<OpeningHours>(studio.opening_hours);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [closureStart, setClosureStart] = useState("");
+  const [closureEnd, setClosureEnd] = useState("");
+  const [closurePeriod, setClosurePeriod] = useState<StudioClosureEntry["period"]>("full");
+  const [closureLabelInput, setClosureLabelInput] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [gdprMsg, setGdprMsg] = useState<string | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   // New service form
   const [sName, setSName] = useState("");
@@ -55,6 +72,8 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
         assistant_name: assistantName,
         owner_alert_whatsapp: ownerWa || null,
         ig_account_id: igAccountId || null,
+        address: address || null,
+        address_notes: addressNotes || null,
         booking_rules: rules,
         opening_hours: hours,
       }),
@@ -132,6 +151,41 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
     setStatusMsg("Notifiche Push PWA attivate su questo dispositivo!");
   }
 
+  async function handleExportStudio() {
+    setGdprMsg(null);
+    const payload = await apiFetch<Record<string, unknown>>("/api/account/export");
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `studio-${studio.slug}-gdpr-export.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setGdprMsg("Esportazione JSON completata.");
+  }
+
+  async function handleDeleteAccount(e: React.FormEvent) {
+    e.preventDefault();
+    if (!deletePassword) return;
+    const confirmed = window.confirm(
+      "ATTENZIONE: questa operazione elimina definitivamente lo studio, tutte le clienti, gli appuntamenti, le foto R2 e le entrate. Procedere?"
+    );
+    if (!confirmed) return;
+    setDeletingAccount(true);
+    setGdprMsg(null);
+    try {
+      await apiFetch("/api/account", {
+        method: "DELETE",
+        body: JSON.stringify({ password: deletePassword }),
+      });
+      onAccountDeleted?.();
+    } catch (err) {
+      setGdprMsg(err instanceof Error ? err.message : "Errore eliminazione account");
+    } finally {
+      setDeletingAccount(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       {/* Studio Info & Regole */}
@@ -192,6 +246,28 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
               className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
             />
           </div>
+          <div>
+            <label className="block text-xs text-stone-500 mb-1">
+              Indirizzo dello studio (inviato solo dopo conferma)
+            </label>
+            <input
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="Es. Via Emilia 12, Sassuolo (MO)"
+              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs text-stone-500 mb-1">
+              Citofono / indicazioni di accesso (opzionale)
+            </label>
+            <input
+              value={addressNotes}
+              onChange={(e) => setAddressNotes(e.target.value)}
+              placeholder="Es. Scala B, citofono Rossi, parcheggio interno"
+              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+            />
+          </div>
         </div>
 
         {/* Toggle Regole Opzionali */}
@@ -234,6 +310,90 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
               )}
             </div>
           </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <div>
+              <span className="text-stone-700">Preavviso minimo per prenotare (ore)</span>
+              <p className="text-[11px] text-stone-400">
+                Es. 48 ore: impedisce alle clienti di prenotare con troppo poco preavviso.
+              </p>
+            </div>
+            <input
+              type="number"
+              min={0}
+              max={168}
+              value={rules.min_advance_hours ?? 48}
+              onChange={(e) =>
+                setRules({
+                  ...rules,
+                  min_advance_hours: Math.max(0, Math.min(168, Number(e.target.value) || 0)),
+                })
+              }
+              className="w-20 rounded-lg border border-stone-200 px-2.5 py-1 text-sm text-right"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <div>
+              <span className="text-stone-700">Anticipo massimo prenotazioni (giorni)</span>
+              <p className="text-[11px] text-stone-400">
+                Es. 30 giorni (1 mese): definisce fino a quando le clienti possono prenotare.
+              </p>
+            </div>
+            <input
+              type="number"
+              min={1}
+              max={180}
+              value={rules.max_advance_days ?? 30}
+              onChange={(e) =>
+                setRules({
+                  ...rules,
+                  max_advance_days: Math.max(1, Math.min(180, Number(e.target.value) || 30)),
+                })
+              }
+              className="w-20 rounded-lg border border-stone-200 px-2.5 py-1 text-sm text-right"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <div>
+              <span className="text-stone-700">Preavviso minimo disdetta online (ore)</span>
+              <p className="text-[11px] text-stone-400">
+                Es. 24 ore: sotto questa soglia la cliente deve contattare lo studio.
+              </p>
+            </div>
+            <input
+              type="number"
+              min={0}
+              max={72}
+              value={rules.cancel_notice_hours ?? 24}
+              onChange={(e) =>
+                setRules({
+                  ...rules,
+                  cancel_notice_hours: Math.max(0, Math.min(72, Number(e.target.value) || 0)),
+                })
+              }
+              className="w-20 rounded-lg border border-stone-200 px-2.5 py-1 text-sm text-right"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <div>
+              <span className="text-stone-700">Blocca prenotazioni dopo N buche</span>
+              <p className="text-[11px] text-stone-400">
+                Es. 3 buche: invita a chiamare lo studio (0 = disattivato).
+              </p>
+            </div>
+            <input
+              type="number"
+              min={0}
+              max={10}
+              value={rules.max_no_shows_before_block ?? 3}
+              onChange={(e) =>
+                setRules({
+                  ...rules,
+                  max_no_shows_before_block: Math.max(0, Math.min(10, Number(e.target.value) || 0)),
+                })
+              }
+              className="w-20 rounded-lg border border-stone-200 px-2.5 py-1 text-sm text-right"
+            />
+          </div>
           <label className="flex items-center justify-between text-sm text-stone-700">
             <span>Richiedi acconto per nuove clienti</span>
             <input
@@ -260,6 +420,156 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
               onChange={(e) => setRules({ ...rules, ask_external_work_removal: e.target.checked })}
             />
           </label>
+          <label className="flex items-center justify-between gap-3 text-sm text-stone-700">
+            <div>
+              <span>Chiudi automaticamente nei giorni festivi italiani</span>
+              <p className="text-[11px] text-stone-400">
+                Capodanno, Epifania, Pasqua/Pasquetta, 25/4, 1/5, 2/6, Ferragosto, 1/11, 8/12, Natale, S. Stefano.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={rules.close_italian_holidays ?? true}
+              onChange={(e) =>
+                setRules({ ...rules, close_italian_holidays: e.target.checked })
+              }
+            />
+          </label>
+          <div className="pt-2 space-y-2.5">
+            <div>
+              <span className="text-sm text-stone-700">Chiusure straordinarie, mezze giornate & ferie</span>
+              <p className="text-[11px] text-stone-400">
+                Puoi bloccare singole giornate, mezze giornate (09:00–13:00 o 13:00–18:00) oppure un intero periodo ferie (Dal → Al).
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <div>
+                <label className="block text-[10px] text-stone-500 mb-0.5">Dal *</label>
+                <input
+                  type="date"
+                  value={closureStart}
+                  onChange={(e) => {
+                    setClosureStart(e.target.value);
+                    if (!closureEnd || closureEnd < e.target.value) {
+                      setClosureEnd(e.target.value);
+                    }
+                  }}
+                  className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] text-stone-500 mb-0.5">Al (opzionale)</label>
+                <input
+                  type="date"
+                  value={closureEnd}
+                  min={closureStart || undefined}
+                  onChange={(e) => setClosureEnd(e.target.value)}
+                  className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] text-stone-500 mb-0.5">Fascia</label>
+                <select
+                  value={closurePeriod}
+                  onChange={(e) => setClosurePeriod(e.target.value as StudioClosureEntry["period"])}
+                  className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs bg-white"
+                >
+                  <option value="full">Giornata intera</option>
+                  <option value="morning">Mattina (09:00–13:00)</option>
+                  <option value="afternoon">Pomeriggio (13:00–18:00)</option>
+                </select>
+              </div>
+              <div className="flex items-end gap-1.5">
+                <input
+                  type="text"
+                  value={closureLabelInput}
+                  onChange={(e) => setClosureLabelInput(e.target.value)}
+                  placeholder="Nota (es. Ferie)"
+                  className="min-w-0 flex-1 rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!closureStart) return;
+                    const endDate =
+                      closureEnd && closureEnd >= closureStart ? closureEnd : closureStart;
+                    const entry: StudioClosureEntry = {
+                      start_date: closureStart,
+                      end_date: endDate,
+                      period: closurePeriod,
+                      ...(closureLabelInput.trim() ? { label: closureLabelInput.trim() } : {}),
+                    };
+                    setRules({
+                      ...rules,
+                      closures: [...(rules.closures ?? []), entry],
+                    });
+                    setClosureStart("");
+                    setClosureEnd("");
+                    setClosurePeriod("full");
+                    setClosureLabelInput("");
+                  }}
+                  className="shrink-0 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-semibold text-stone-700"
+                >
+                  Aggiungi
+                </button>
+              </div>
+            </div>
+            {((rules.closures ?? []).length > 0 || (rules.closed_dates ?? []).length > 0) && (
+              <div className="flex flex-wrap gap-1.5">
+                {(rules.closures ?? []).map((c, idx) => {
+                  const rangeLabel =
+                    c.start_date === c.end_date ? c.start_date : `${c.start_date} → ${c.end_date}`;
+                  const periodLabel =
+                    c.period === "morning"
+                      ? "Mattina 09–13"
+                      : c.period === "afternoon"
+                        ? "Pomeriggio 13–18"
+                        : "Tutto il giorno";
+                  return (
+                    <span
+                      key={`${c.start_date}-${c.end_date}-${c.period}-${idx}`}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-medium text-rose-800"
+                    >
+                      {rangeLabel} · {periodLabel}
+                      {c.label ? ` (${c.label})` : ""}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRules({
+                            ...rules,
+                            closures: (rules.closures ?? []).filter((_, i) => i !== idx),
+                          })
+                        }
+                        className="text-rose-500 hover:text-rose-900 font-bold"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  );
+                })}
+                {(rules.closed_dates ?? []).map((d) => (
+                  <span
+                    key={d}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-medium text-rose-800"
+                  >
+                    {d} · Tutto il giorno
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRules({
+                          ...rules,
+                          closed_dates: (rules.closed_dates ?? []).filter((x) => x !== d),
+                        })
+                      }
+                      className="text-rose-500 hover:text-rose-900 font-bold"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Orari Apertura */}
@@ -417,6 +727,66 @@ export default function SettingsPage({ studio, onStudioUpdated }: Props) {
             Aggiungi al listino
           </button>
         </form>
+      </div>
+
+      {/* Privacy, GDPR & Dati Studio */}
+      <div className="bg-white rounded-2xl border border-stone-200 p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-rose-700" />
+            <h2 className="text-base font-bold text-stone-900">Privacy, GDPR & Dati Studio</h2>
+          </div>
+          <Link to="/privacy" className="text-xs font-semibold text-rose-700 hover:underline">
+            Leggi Privacy Policy (v2.0)
+          </Link>
+        </div>
+
+        <p className="text-xs text-stone-600 leading-relaxed">
+          Puoi esercitare in autonomia i diritti di accesso e portabilità (Art. 15/20 GDPR)
+          esportando l'archivio completo dello studio in formato JSON, oppure richiedere
+          l'eliminazione immediata dell'account e di tutti i dati associati (Art. 17 GDPR).
+        </p>
+
+        <button
+          type="button"
+          onClick={handleExportStudio}
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold"
+        >
+          <Download className="w-4 h-4 text-rose-700" />
+          Esporta tutti i dati Studio (JSON)
+        </button>
+
+        <form
+          onSubmit={handleDeleteAccount}
+          className="pt-3 border-t border-stone-100 space-y-2.5"
+        >
+          <p className="text-xs font-semibold text-red-700">
+            Zona pericolosa — Elimina account Studio e dati (Art. 17 GDPR)
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="password"
+              required
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+              placeholder="Conferma con la tua password"
+              className="flex-1 rounded-xl border border-red-200 px-3 py-2 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={deletingAccount || !deletePassword}
+              className="px-4 py-2 rounded-xl border border-red-300 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold disabled:opacity-60"
+            >
+              {deletingAccount ? "Eliminazione..." : "Elimina account definitivamente"}
+            </button>
+          </div>
+        </form>
+
+        {gdprMsg && (
+          <p className="text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl">
+            {gdprMsg}
+          </p>
+        )}
       </div>
     </div>
   );

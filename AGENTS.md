@@ -25,6 +25,8 @@ Mantieni questo *repo memory system* vivo e sincronizzato con i fatti emersi in 
   3. Sostituisci i campi `TBD` in [`.agents/startup-context.md`](./.agents/startup-context.md) con i numeri e fatti confermati.
 - **Quando viene presa, confermata o scartata una scelta di prodotto/architettura/GTM:**
   - Aggiorna lo stato (`PROPOSTA` → `DECISA` o `SUPERATA`) o aggiungi un nuovo ID (`DEC-006`, ...) in [`memory/decisions.md`](./memory/decisions.md).
+- **Ogni volta che viene raggiunto un milestone (o completata una fase significativa):**
+  - Aggiorna **obbligatoriamente** [`memory/status.md`](./memory/status.md) e [`memory/changelog.md`](./memory/changelog.md) (e, se applicabile, [`.agents/startup-context.md`](./.agents/startup-context.md) / [`memory/decisions.md`](./memory/decisions.md)) prima di concludere il lavoro.
 - **Alla fine di ogni sessione di lavoro significativa:**
   - Aggiorna [`memory/status.md`](./memory/status.md) (fase, *Waiting on*, prossime 3 azioni).
   - Aggiungi una nuova voce in cima (ordine cronologico inverso) a [`memory/changelog.md`](./memory/changelog.md) con la data odierna.
@@ -40,3 +42,4 @@ Mantieni questo *repo memory system* vivo e sincronizzato con i fatti emersi in 
    - I reminder WhatsApp Business API hanno costi per messaggio consegnato in Italia (proteggere i margini).
    - Nell'MVP niente funzioni fiscali/SDI ("fatturato" = solo dashboard privata di incassi stimati) e attenzione al GDPR Art. 9 per allergie/foto occhi.
 4. **Documentazione sempre aggiornata via MCP `context7`:** prima di scrivere, modificare o revisionare codice che utilizza librerie, SDK o runtime esterni (Hono, React, React Router, Tailwind CSS, Vite, Cloudflare Workers/D1/R2, Gemini SDK, Meta API), interroga sempre il server MCP `context7` (`resolve-library-id` → `query-docs`) per verificare firme, pattern e deprecazioni aggiornate.
+5. **Git Push solo a milestone raggiunto:** esegui `git push` verso il repository remoto **solo** quando è stata raggiunta una milestone (o su esplicita richiesta dell'utente), dopo aver verificato che i test passino e che la memoria del progetto sia stata aggiornata.

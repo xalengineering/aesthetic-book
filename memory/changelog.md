@@ -4,6 +4,40 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-12-01 — Allineamento Aggiornamenti Drive (Inbox Delete, WhatsApp Calendar, Public Booking), Fix Test Temporali & Regola Milestone
+
+- **Verifica e integrazione modifiche arrivate via Drive (`2026-11-30`):**
+  - [`src/server/index.ts`](../src/server/index.ts): aggiunti `DELETE /api/inbox/simulator` e `DELETE /api/inbox/:id` (tenant-scoped) e messaggio esplicito `closure_label` in `GET /api/public/studio/:slug/slots` quando non ci sono slot per `min_advance_hours`.
+  - [`src/client/pages/InboxPage.tsx`](../src/client/pages/InboxPage.tsx): aggiunta UI con conferma a due passaggi per eliminare una conversazione o pulire le chat di prova `web_sim`, più fix responsive mobile (`min-w-0`, `overflow-hidden`, `break-words`).
+  - [`src/client/pages/PublicBookingPage.tsx`](../src/client/pages/PublicBookingPage.tsx): rispettati `min_advance_hours` e `max_advance_days` nel date picker, visualizzazione `closureLabel`, consensi GDPR separati (Privacy Policy v2.0 obbligatoria vs promemoria WhatsApp facoltativo) e schermata post-prenotazione *"In attesa di conferma"* con link a `/m/:token`.
+  - [`src/client/pages/CalendarPage.tsx`](../src/client/pages/CalendarPage.tsx): aggiunto pulsante **Invia WhatsApp** (`https://wa.me/...`) con messaggio precompilato e link `/m/:token` sugli appuntamenti attivi.
+  - [`tests/inbox-delete.test.ts`](../tests/inbox-delete.test.ts): nuova suite Vitest (2/2 test verdi) per `DELETE /api/inbox/:id` e `DELETE /api/inbox/simulator`.
+- **Stabilizzazione test dipendenti dalla data:**
+  - Applicato `vi.useFakeTimers({ toFake: ["Date"] })` + `vi.setSystemTime("2026-11-26T10:00:00.000Z")` in [`tests/gdpr.test.ts`](../tests/gdpr.test.ts) e [`tests/security-injection-upload-ssrf.test.ts`](../tests/security-injection-upload-ssrf.test.ts) (le date `2026-12-01` erano diventate nel passato rispetto alla data odierna) → **51/51 test Vitest verdi** (12/12 file).
+- **Aggiornamento regole agenti:**
+  - Aggiunta in [`AGENTS.md`](../AGENTS.md) la regola obbligatoria di aggiornare la memoria del progetto ogni volta che viene raggiunto un milestone.
+
+## 2026-11-27 — Cybersecurity Audit Completo, Hardening Multi-Livello & Conformità OWASP ASI Top 10
+
+- **Installate 4 skill difensive (`cloudflare`, `security-and-hardening`, `security-best-practices`, `security-threat-model`) ed eseguito audit STRIDE + OWASP Top 10 + OWASP ASI Top 10:**
+  - **Chiusi 12/12 finding di sicurezza (`SEC-01`..`SEC-12`):**
+    - *Fail-closed* su `/api/cron/reminders`, `/api/cron/retention`, `/api/webhooks/whatsapp` e `/api/webhooks/instagram` (rimosso fallback hardcoded `WA_VERIFY_TOKEN` e `if (!appSecret) return true`, aggiunto confronto constant-time e limite payload 256 KB).
+    - Creati `src/server/security.ts` e `migrations/0006_security_hardening.sql`: indice univoco `idx_studios_ig_account_id_unique`, tabella `rate_limits` su D1 (applicata a login studio/admin, registrazione, waitlist, booking e manage) e tabella `security_audit_logs` senza PII.
+    - Hardening sessioni e auth (`src/server/auth.ts`): `sessions.id` ora salva solo `SHA-256(token)`, cookie `__Host-ab_session` / `__Host-ab_admin_session` su HTTPS, `DUMMY_PASSWORD_HASH` anti-timing-oracle al login, dominio HMAC `admin_v1.` e nuovo endpoint `/api/auth/logout-all`.
+    - Sicurezza upload & rete: verifica binaria magic bytes (solo JPEG/PNG/WebP) + `Content-Security-Policy: default-src 'none'; sandbox` sulle foto clienti; allowlist domini ufficiali anti-SSRF e blocco conflitti cross-tenant (`409`) su Web Push; middleware CSRF (`Sec-Fetch-Site`, `Origin`, `Content-Type: application/json`), `public/_headers` con CSP/HSTS/nosniff/DENY per la SPA statica e `workersDev: false` in `cloudflare.config.ts`.
+    - Integrità business & Agente AI Nina (`guardrail.ts`, `agent.ts`): verifica slot reali `getAvailableSlots` e `service.active` su `book`/`reschedule`, `cancel` atomico anti-spam, normalizzazione anti-offuscamento guardrail (zero-width/separatori), `detectPromptInjectionAttempt` pre-LLM, `sanitizeAiOutput` contro link di phishing, risposta statica server-side su `escalate_to_human`, protezione anti-hijack `ig_scoped_user_id` e circuit breaker mensile `MAX_MONTHLY_AI_TURNS`.
+  - Aggiunte 3 suite Vitest dedicate (`tests/security-auth-tenant.test.ts`, `tests/security-injection-upload-ssrf.test.ts`, `tests/security-ai-owasp-asi.test.ts` → **49/49 test verdi**, `tsc --noEmit` 0 errori, `npm audit` 0 vulnerabilità) e pubblicato il report in [`docs/08-cybersecurity-audit-report.md`](../docs/08-cybersecurity-audit-report.md).
+
+## 2026-11-26 — Upgrade Privacy Policy v2.0 & Compliance Engineering GDPR (Skill `privacy-policy` + `gdpr-compliant`)
+
+- **Installate a livello di progetto e applicate le skill `privacy-policy` e `gdpr-compliant`:**
+  - Aggiornata [`src/client/pages/PrivacyPolicyPage.tsx`](../src/client/pages/PrivacyPolicyPage.tsx) alla **v2.0**: aggiunto riepilogo esecutivo ("In sintesi"), indice navigabile, tutte le 14 sezioni richieste (ruoli Art. 28, dati raccolti, basi giuridiche Art. 6 e 9, trasparenza AI Art. 50 EU AI Act & Art. 22 GDPR, tabella Sub-Responsabili Cloudflare/Meta/Google, trasferimenti extra-SEE, tabella Data Retention, diritti Art. 15–22, tabella cookie `ab_session`, sicurezza Art. 32 & Data Breach 72h, tutela minori 14 anni, modifiche 30 gg, note legali pre-lancio).
+  - Risolti bug e gap GDPR nel codice:
+    - Corretto `POST /api/public/studio/:slug/book` che impostava erroneamente `gdpr_health_consent_at` alla prenotazione pubblica; separati i consensi non pre-spuntati (Privacy Policy obbligatoria vs Promemoria WhatsApp facoltativo) e registrati eventi immutabili in `consent_records` (`migrations/0003_gdpr_compliance.sql`) con IP anonimizzato e hashato (`anonymizeIp`, `hashAnonymizedIp` in `src/server/gdpr.ts`).
+    - Aggiunto blocco server-side e UI per dati sanitari Art. 9 (`allergies`) senza consenso esplicito, esclusa la stringa `allergies` da `listClients`, minimizzato il payload pubblico `/api/public/manage/:token` e rimossi i dati PII dai log dry-run WhatsApp e dal gestore errori globale RFC 7807.
+    - Implementati diritti **Art. 15/20** (esportazione JSON cliente e account studio), **Art. 17** (cancellazione completa D1 + R2), **Art. 18** (limitazione trattamento che sospende cron WhatsApp e risposte AI), **Art. 7** (toggle 1-tap promemoria WhatsApp su `/m/:token`), password minima 12 caratteri alla registrazione studio, header di sicurezza (`Referrer-Policy: no-referrer`, `HSTS`, `X-Frame-Options`, `X-Content-Type-Options`) e job automatico di retention (`src/server/cron/retention.ts`).
+    - Creata documentazione RoPA/Sub-responsabili/DPIA/Breach Runbook/Checklist legale in [`docs/07-gdpr-ropa-e-compliance.md`](../docs/07-gdpr-ropa-e-compliance.md) e test dedicati in `tests/gdpr.test.ts`.
+
 ## 2026-11-25 — Guida PDF Prerequisiti Business per l'Avvio Commerciale
 
 - **Creata guida operativa stampabile in formato A4 bianco/nero ad alto contrasto** in [`docs/06-guida-prerequisiti-business.pdf`](../docs/06-guida-prerequisiti-business.pdf) (sorgente HTML in [`docs/06-guida-prerequisiti-business.html`](../docs/06-guida-prerequisiti-business.html), 9 pagine):

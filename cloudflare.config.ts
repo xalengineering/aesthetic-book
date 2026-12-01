@@ -5,7 +5,8 @@ export default defineConfig({
     name: "aesthetic-book",
     compatibilityDate: "2026-11-25",
     entrypoint: "./src/server/index.ts",
-    workersDev: true,
+    workersDev: false,
+    domains: ["aesthetic-book.com", "www.aesthetic-book.com"],
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: ["/api/*"],

@@ -59,6 +59,9 @@ describe("Webhook Signature HMAC & Usage Cap Engine (DEC-008)", () => {
     expect(await verifyMetaSignature(body, validHeader, secret)).toBe(true);
     expect(await verifyMetaSignature(body, "sha256=deadbeef", secret)).toBe(false);
     expect(await verifyMetaSignature(body, undefined, secret)).toBe(false);
+    // Fail-closed: rifiuta sempre se il secret non è configurato
+    expect(await verifyMetaSignature(body, validHeader, undefined)).toBe(false);
+    expect(await verifyMetaSignature(body, validHeader, "")).toBe(false);
   });
 
   it("blocca gli invii WhatsApp al raggiungimento del cap mensile di 100", async () => {

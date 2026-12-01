@@ -17,19 +17,23 @@ function toHex(buf: ArrayBuffer): string {
 
 /**
  * Verify Meta webhook X-Hub-Signature-256 header using HMAC-SHA256 (Web Crypto API).
+ * Fail-closed: rejects all requests when appSecret is missing or signature format is invalid.
  */
 export async function verifyMetaSignature(
   rawBody: string,
   signatureHeader: string | undefined,
   appSecret: string | undefined
 ): Promise<boolean> {
-  if (!appSecret) return true; // Consente test locale se secret non configurato
-  if (!signatureHeader || !signatureHeader.startsWith("sha256=")) return false;
+  const secret = (appSecret || "").trim();
+  if (!secret) return false;
+  if (!signatureHeader || !/^sha256=[0-9a-f]{64}$/i.test(signatureHeader.trim())) {
+    return false;
+  }
 
-  const expectedHex = signatureHeader.slice("sha256=".length).toLowerCase();
+  const expectedHex = signatureHeader.trim().slice("sha256=".length).toLowerCase();
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(appSecret),
+    new TextEncoder().encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
@@ -50,7 +54,7 @@ async function postWhatsAppGraph(
   payload: Record<string, unknown>
 ): Promise<WhatsAppSendResult> {
   if (!env.WA_ACCESS_TOKEN || !env.WA_PHONE_NUMBER_ID) {
-    console.log("[WhatsApp dry-run] Missing WA credentials, payload:", JSON.stringify(payload));
+    console.log("[WhatsApp dry-run] Missing WA credentials, type:", payload.type);
     return { ok: true, dryRun: true, messageId: `dryrun_${crypto.randomUUID()}` };
   }
 
@@ -65,9 +69,16 @@ async function postWhatsAppGraph(
   });
 
   if (!res.ok) {
-    const errText = await res.text();
-    console.error("[WhatsApp API error]", res.status, errText);
-    return { ok: false, error: `HTTP ${res.status}: ${errText}` };
+    const errJson = (await res.json().catch(() => ({}))) as {
+      error?: { code?: number; type?: string };
+    };
+    console.error(
+      "[WhatsApp API error]",
+      res.status,
+      errJson.error?.type || "GraphError",
+      errJson.error?.code ?? 0
+    );
+    return { ok: false, error: `WhatsApp Graph API HTTP ${res.status}` };
   }
 
   const data = (await res.json()) as { messages?: Array<{ id: string }> };

@@ -1,25 +1,110 @@
 import { Hono, type Context } from "hono";
 import type { AppBindings, AppVariables } from "./env";
 import {
+  DUMMY_PASSWORD_HASH,
+  clearAdminSessionCookie,
   clearSessionCookie,
+  constantTimeStringEqual,
+  createAdminSessionToken,
   createSession,
   generateToken,
+  getAdminSessionToken,
   getSessionToken,
   hashPassword,
+  hashSessionToken,
   requireAuth,
+  requirePlatformAdmin,
+  setAdminSessionCookie,
   setSessionCookie,
+  verifyAdminSessionToken,
   verifyPassword,
 } from "./auth";
-import { mapStudioRow, normalizePhoneE164, withStudioScope } from "./db/tenant";
-import { getAvailableSlots } from "./scheduling/slots";
+import {
+  StudioValidationError,
+  mapStudioRow,
+  normalizePhoneE164,
+  withStudioScope,
+} from "./db/tenant";
+import {
+  buildRateLimitClientKey,
+  checkRateLimit,
+  enforceCsrfAndJsonOrigin,
+  extensionForImageMime,
+  isSafeImageMime,
+  logSecurityEvent,
+  sha256Hex,
+  validatePhotoUpload,
+  validateWebPushEndpoint,
+} from "./security";
+import {
+  getAvailableSlots,
+  getDayClosureInfo,
+  getLocalDateStr,
+  hasBlockedHalfDayOverlap,
+  isWithinBookingHorizon,
+  localDateTimeToUtc,
+} from "./scheduling/slots";
 import { currentPeriodYm, runHourlyReminders } from "./cron/reminders";
+import { runGdprRetentionCleanup } from "./cron/retention";
+import {
+  computeClientRetentionExpiry,
+  eraseClientData,
+  eraseStudioAccount,
+  exportClientData,
+  exportStudioAccount,
+  listClientConsentRecords,
+  recordConsentEvent,
+} from "./gdpr";
 import { sendFreeformWhatsAppText, verifyMetaSignature } from "./whatsapp/client";
 import { notifyStudioOwner, sendWebPushToStudio } from "./notifications/webpush";
 import { handleIncomingStudioMessage } from "./ai/agent";
 import { isWithinInstagram24hWindow, sendInstagramDm } from "./instagram/client";
-import { DEFAULT_BOOKING_RULES, DEFAULT_OPENING_HOURS } from "../shared/types";
+import {
+  DEFAULT_BOOKING_RULES,
+  DEFAULT_OPENING_HOURS,
+  PRIVACY_POLICY_VERSION,
+  type StudioClosureEntry,
+} from "../shared/types";
 
 const app = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
+
+// Security headers (GDPR Art. 32 — Referrer-Policy, HSTS, Clickjacking, CSP & MIME hardening)
+app.use("*", async (c, next) => {
+  await next();
+  c.header("Referrer-Policy", "no-referrer");
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("X-Frame-Options", "DENY");
+  c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (!c.res.headers.has("Content-Security-Policy")) {
+    c.header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  }
+  if (c.req.path.startsWith("/api/") && c.req.path !== "/api/health" && !c.res.headers.has("Cache-Control")) {
+    c.header("Cache-Control", "no-store");
+  }
+  if (new URL(c.req.url).protocol === "https:") {
+    c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+});
+
+// CSRF Origin / Sec-Fetch-Site & JSON Content-Type enforcement on state-changing API routes
+app.use("/api/*", enforceCsrfAndJsonOrigin);
+
+// Generic RFC 7807 error handler: never expose stack traces, SQL errors or PII
+app.onError((err, c) => {
+  const correlationId = crypto.randomUUID();
+  console.error(`[api:error] correlationId=${correlationId} name=${err.name}`);
+  return c.json(
+    {
+      type: "https://aesthetic-book.local/errors/internal",
+      title: "Errore interno del server",
+      status: 500,
+      detail: "Si è verificato un errore imprevisto.",
+      error: "Si è verificato un errore imprevisto.",
+      correlationId,
+    },
+    500
+  );
+});
 
 async function runInBackground(
   c: Context<{ Bindings: AppBindings; Variables: AppVariables }>,
@@ -42,6 +127,10 @@ function slugify(input: string): string {
   return base || "studio";
 }
 
+function getRegistrationMode(env: AppBindings): "invite_only" | "open" {
+  return (env.REGISTRATION_MODE || "").trim().toLowerCase() === "open" ? "open" : "invite_only";
+}
+
 // ============================================================================
 // HEALTH
 // ============================================================================
@@ -52,6 +141,10 @@ app.get("/api/health", (c) =>
 // ============================================================================
 // AUTH (Registrazione, Login, Logout, Me)
 // ============================================================================
+app.get("/api/auth/registration-config", (c) =>
+  c.json({ mode: getRegistrationMode(c.env) })
+);
+
 app.post("/api/auth/register", async (c) => {
   const body = await c.req.json<{
     email?: string;
@@ -59,20 +152,96 @@ app.post("/api/auth/register", async (c) => {
     studioName?: string;
     category?: string;
     ownerWhatsapp?: string;
+    privacy_accepted?: boolean;
+    inviteCode?: string;
   }>();
 
   const email = (body.email || "").trim().toLowerCase();
   const password = body.password || "";
   const studioName = (body.studioName || "").trim();
 
-  if (!email || !email.includes("@")) {
+  if (!email || !email.includes("@") || email.length > 254) {
     return c.json({ error: "Inserisci un'email valida" }, 400);
   }
-  if (password.length < 6) {
-    return c.json({ error: "La password deve avere almeno 6 caratteri" }, 400);
+  if (password.length < 12 || password.length > 256) {
+    return c.json({ error: "La password deve avere almeno 12 caratteri" }, 400);
   }
-  if (!studioName) {
+  if (!studioName || studioName.length > 120) {
     return c.json({ error: "Inserisci il nome del tuo studio" }, 400);
+  }
+  if (!body.privacy_accepted) {
+    return c.json({ error: "Accetta l'informativa sulla privacy per registrarti" }, 400);
+  }
+
+  const rawIp = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for");
+  const clientIpKey = await buildRateLimitClientKey(rawIp);
+  const regLimit = await checkRateLimit(c.env.DB, {
+    bucket: "auth_register",
+    identifier: clientIpKey,
+    maxRequests: 6,
+    windowSeconds: 3600,
+  });
+  if (!regLimit.allowed) {
+    c.header("Retry-After", String(regLimit.retryAfterSec));
+    return c.json({ error: "Troppi tentativi di registrazione. Riprova più tardi." }, 429);
+  }
+
+  const nowIso = new Date().toISOString();
+  const registrationMode = getRegistrationMode(c.env);
+  const normalizedCode = (body.inviteCode || "").trim().toUpperCase().slice(0, 64);
+  let inviteCodeToConsume: string | null = null;
+  let inviteCodeUsed: string | null = null;
+
+  if (registrationMode === "invite_only") {
+    if (!normalizedCode) {
+      return c.json(
+        {
+          error:
+            "La registrazione è su invito. Inserisci un codice invito valido oppure iscriviti alla lista d'attesa.",
+        },
+        403
+      );
+    }
+
+    const masterCode = (c.env.BETA_INVITE_CODE || "").trim().toUpperCase();
+    if (masterCode && constantTimeStringEqual(normalizedCode, masterCode)) {
+      inviteCodeUsed = normalizedCode;
+    } else {
+      const invite = await c.env.DB.prepare(
+        "SELECT code, max_uses, used_count, active, expires_at FROM invite_codes WHERE UPPER(code) = ? LIMIT 1"
+      )
+        .bind(normalizedCode)
+        .first<{
+          code: string;
+          max_uses: number;
+          used_count: number;
+          active: number;
+          expires_at: string | null;
+        }>();
+
+      const isExpired = Boolean(invite?.expires_at && invite.expires_at <= nowIso);
+      if (
+        !invite ||
+        invite.active !== 1 ||
+        invite.used_count >= invite.max_uses ||
+        isExpired
+      ) {
+        await logSecurityEvent(c.env.DB, {
+          eventType: "invite_code_invalid",
+          ipAddress: rawIp,
+        });
+        return c.json(
+          {
+            error:
+              "Codice invito non valido, scaduto o già utilizzato. Puoi comunque iscriverti alla lista d'attesa.",
+          },
+          403
+        );
+      }
+
+      inviteCodeToConsume = invite.code;
+      inviteCodeUsed = invite.code;
+    }
   }
 
   const existing = await c.env.DB.prepare("SELECT id FROM users WHERE email = ?")
@@ -80,6 +249,29 @@ app.post("/api/auth/register", async (c) => {
     .first();
   if (existing) {
     return c.json({ error: "Esiste già un account con questa email" }, 409);
+  }
+
+  if (inviteCodeToConsume) {
+    const consumed = await c.env.DB.prepare(
+      `UPDATE invite_codes
+       SET used_count = used_count + 1
+       WHERE code = ?
+         AND active = 1
+         AND used_count < max_uses
+         AND (expires_at IS NULL OR expires_at > ?)`
+    )
+      .bind(inviteCodeToConsume, nowIso)
+      .run();
+
+    if ((consumed.meta?.changes ?? 0) !== 1) {
+      return c.json(
+        {
+          error:
+            "Codice invito non valido, scaduto o già utilizzato. Puoi comunque iscriverti alla lista d'attesa.",
+        },
+        403
+      );
+    }
   }
 
   const userId = crypto.randomUUID();
@@ -95,14 +287,13 @@ app.post("/api/auth/register", async (c) => {
     : "lash";
 
   await c.env.DB.batch([
-    c.env.DB.prepare("INSERT INTO users (id, email, password_hash) VALUES (?, ?, ?)").bind(
-      userId,
-      email,
-      passwordHash
-    ),
     c.env.DB.prepare(
-      `INSERT INTO studios (id, owner_user_id, name, slug, category, opening_hours_json, booking_rules_json, owner_alert_whatsapp)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO users (id, email, password_hash, privacy_policy_version, privacy_accepted_at)
+       VALUES (?, ?, ?, ?, ?)`
+    ).bind(userId, email, passwordHash, PRIVACY_POLICY_VERSION, nowIso),
+    c.env.DB.prepare(
+      `INSERT INTO studios (id, owner_user_id, name, slug, category, opening_hours_json, booking_rules_json, owner_alert_whatsapp, invite_code_used)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       studioId,
       userId,
@@ -111,9 +302,22 @@ app.post("/api/auth/register", async (c) => {
       category,
       JSON.stringify(DEFAULT_OPENING_HOURS),
       JSON.stringify(DEFAULT_BOOKING_RULES),
-      normalizePhoneE164(body.ownerWhatsapp)
+      normalizePhoneE164(body.ownerWhatsapp),
+      inviteCodeUsed
     ),
   ]);
+
+  await recordConsentEvent(c.env.DB, {
+    studioId,
+    subjectType: "studio_user",
+    subjectId: userId,
+    purpose: "account_privacy_ack",
+    granted: true,
+    mechanism: "studio_registration",
+    ipAddress: c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for"),
+    userAgent: c.req.header("user-agent"),
+    createdAt: nowIso,
+  });
 
   const session = await createSession(c.env.DB, userId, studioId);
   setSessionCookie(c, session.token);
@@ -122,18 +326,143 @@ app.post("/api/auth/register", async (c) => {
   return c.json({ studio }, 201);
 });
 
-app.post("/api/auth/login", async (c) => {
-  const body = await c.req.json<{ email?: string; password?: string }>();
-  const email = (body.email || "").trim().toLowerCase();
-  const password = body.password || "";
+app.post("/api/waitlist", async (c) => {
+  const body = await c.req.json<{
+    email?: string;
+    studioName?: string;
+    category?: string;
+    instagramHandle?: string;
+    whatsappPhone?: string;
+    notes?: string;
+    privacy_accepted?: boolean;
+  }>();
 
-  const user = await c.env.DB.prepare(
-    "SELECT id, password_hash FROM users WHERE email = ?"
+  const email = (body.email || "").trim().toLowerCase();
+  const studioName = (body.studioName || "").trim();
+
+  if (!email || !email.includes("@") || email.length > 254) {
+    return c.json({ error: "Inserisci un'email valida" }, 400);
+  }
+  if (!studioName || studioName.length > 120) {
+    return c.json({ error: "Inserisci il nome del tuo studio" }, 400);
+  }
+  if (body.privacy_accepted !== true) {
+    return c.json({ error: "Accetta l'informativa sulla privacy per inviare la richiesta" }, 400);
+  }
+
+  const waitlistIpKey = await buildRateLimitClientKey(
+    c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for")
+  );
+  const waitlistLimit = await checkRateLimit(c.env.DB, {
+    bucket: "waitlist",
+    identifier: waitlistIpKey,
+    maxRequests: 5,
+    windowSeconds: 3600,
+  });
+  if (!waitlistLimit.allowed) {
+    c.header("Retry-After", String(waitlistLimit.retryAfterSec));
+    return c.json({ error: "Troppe richieste inviate. Riprova più tardi." }, 429);
+  }
+
+  const existing = await c.env.DB.prepare(
+    "SELECT id FROM waitlist_leads WHERE email = ? LIMIT 1"
   )
     .bind(email)
-    .first<{ id: string; password_hash: string }>();
+    .first<{ id: string }>();
 
-  if (!user || !(await verifyPassword(password, user.password_hash))) {
+  if (existing) {
+    return c.json(
+      {
+        ok: true,
+        alreadyRegistered: true,
+        message: "Sei già in lista d'attesa! Ti contatteremo appena si libera un posto.",
+      },
+      200
+    );
+  }
+
+  const category = ["lash", "nail", "aesthetics"].includes(body.category || "")
+    ? body.category!
+    : "lash";
+  const instagramHandle = (body.instagramHandle || "").trim().replace(/^@+/, "").slice(0, 60) || null;
+  const whatsappPhone = normalizePhoneE164(body.whatsappPhone);
+  const notes = (body.notes || "").trim().slice(0, 400) || null;
+  const nowIso = new Date().toISOString();
+
+  await c.env.DB.prepare(
+    `INSERT INTO waitlist_leads (
+       id, email, studio_name, category, instagram_handle, whatsapp_phone, notes,
+       privacy_policy_version, privacy_accepted_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  )
+    .bind(
+      crypto.randomUUID(),
+      email,
+      studioName,
+      category,
+      instagramHandle,
+      whatsappPhone,
+      notes,
+      PRIVACY_POLICY_VERSION,
+      nowIso
+    )
+    .run();
+
+  return c.json(
+    {
+      ok: true,
+      alreadyRegistered: false,
+      message: "Richiesta inviata! Ti contatteremo presto con il tuo codice invito.",
+    },
+    201
+  );
+});
+
+app.post("/api/auth/login", async (c) => {
+  const body = await c.req.json<{ email?: string; password?: string }>();
+  const email = (body.email || "").trim().toLowerCase().slice(0, 254);
+  const password = (body.password || "").slice(0, 256);
+
+  const rawIp = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for");
+  const ipKey = await buildRateLimitClientKey(rawIp);
+  const emailKey = email ? await sha256Hex(email) : "empty";
+
+  const [ipLimit, emailLimit] = await Promise.all([
+    checkRateLimit(c.env.DB, {
+      bucket: "auth_login_ip",
+      identifier: ipKey,
+      maxRequests: 15,
+      windowSeconds: 900,
+    }),
+    checkRateLimit(c.env.DB, {
+      bucket: "auth_login_email",
+      identifier: emailKey,
+      maxRequests: 8,
+      windowSeconds: 900,
+    }),
+  ]);
+  if (!ipLimit.allowed || !emailLimit.allowed) {
+    const retryAfter = Math.max(ipLimit.retryAfterSec, emailLimit.retryAfterSec);
+    c.header("Retry-After", String(retryAfter));
+    return c.json({ error: "Troppi tentativi di accesso. Riprova tra qualche minuto." }, 429);
+  }
+
+  const user = email
+    ? await c.env.DB.prepare("SELECT id, password_hash FROM users WHERE email = ?")
+        .bind(email)
+        .first<{ id: string; password_hash: string }>()
+    : null;
+
+  // Always run PBKDF2 even when user does not exist to prevent timing-based email enumeration
+  const passwordValid = await verifyPassword(
+    password,
+    user?.password_hash ?? DUMMY_PASSWORD_HASH
+  );
+  if (!user || !passwordValid) {
+    await logSecurityEvent(c.env.DB, {
+      eventType: "auth_login_failed",
+      ipAddress: rawIp,
+    });
     return c.json({ error: "Email o password non corretti" }, 401);
   }
 
@@ -157,8 +486,17 @@ app.post("/api/auth/login", async (c) => {
 app.post("/api/auth/logout", async (c) => {
   const token = getSessionToken(c);
   if (token) {
-    await c.env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(token).run();
+    const tokenHash = await hashSessionToken(token);
+    await c.env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(tokenHash).run();
   }
+  clearSessionCookie(c);
+  return c.json({ ok: true });
+});
+
+app.post("/api/auth/logout-all", requireAuth, async (c) => {
+  await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?")
+    .bind(c.get("userId"))
+    .run();
   clearSessionCookie(c);
   return c.json({ ok: true });
 });
@@ -178,8 +516,15 @@ app.get("/api/studio", requireAuth, async (c) => {
 
 app.put("/api/studio", requireAuth, async (c) => {
   const body = await c.req.json();
-  const studio = await withStudioScope(c.env.DB, c.get("studioId")).updateStudio(body);
-  return c.json({ studio });
+  try {
+    const studio = await withStudioScope(c.env.DB, c.get("studioId")).updateStudio(body);
+    return c.json({ studio });
+  } catch (err) {
+    if (err instanceof StudioValidationError) {
+      return c.json({ error: err.message }, err.statusCode);
+    }
+    throw err;
+  }
 });
 
 // ============================================================================
@@ -257,8 +602,17 @@ app.post("/api/services", requireAuth, async (c) => {
     refill_weeks_recommended?: number | null;
   }>();
 
-  if (!body.name?.trim() || body.duration_minutes <= 0) {
-    return c.json({ error: "Nome e durata sono obbligatori" }, 400);
+  if (
+    !body.name?.trim() ||
+    body.name.trim().length > 120 ||
+    !Number.isFinite(body.duration_minutes) ||
+    body.duration_minutes <= 0 ||
+    body.duration_minutes > 720 ||
+    !Number.isFinite(body.price_cents) ||
+    body.price_cents < 0 ||
+    body.price_cents > 10_000_000
+  ) {
+    return c.json({ error: "Nome, prezzo non negativo e durata valida sono obbligatori" }, 400);
   }
 
   const id = crypto.randomUUID();
@@ -270,8 +624,8 @@ app.post("/api/services", requireAuth, async (c) => {
       id,
       studioId,
       body.name.trim(),
-      body.description?.trim() || null,
-      Math.max(0, Math.round(body.price_cents)),
+      body.description?.trim().slice(0, 500) || null,
+      Math.round(body.price_cents),
       Math.round(body.duration_minutes),
       body.is_refill ? 1 : 0,
       body.refill_weeks_recommended ?? null
@@ -298,6 +652,27 @@ app.put("/api/services/:id", requireAuth, async (c) => {
   const existing = await withStudioScope(c.env.DB, studioId).getService(id);
   if (!existing) return c.json({ error: "Servizio non trovato" }, 404);
 
+  const nextName = body.name !== undefined ? body.name.trim() : existing.name;
+  const nextPrice =
+    body.price_cents !== undefined ? Math.round(Number(body.price_cents)) : existing.price_cents;
+  const nextDuration =
+    body.duration_minutes !== undefined
+      ? Math.round(Number(body.duration_minutes))
+      : existing.duration_minutes;
+
+  if (
+    !nextName ||
+    nextName.length > 120 ||
+    !Number.isFinite(nextPrice) ||
+    nextPrice < 0 ||
+    nextPrice > 10_000_000 ||
+    !Number.isFinite(nextDuration) ||
+    nextDuration <= 0 ||
+    nextDuration > 720
+  ) {
+    return c.json({ error: "Parametri servizio non validi (prezzo >= 0, durata 1..720 min)" }, 400);
+  }
+
   await c.env.DB.prepare(
     `UPDATE services
      SET name = ?, description = ?, price_cents = ?, duration_minutes = ?,
@@ -305,12 +680,14 @@ app.put("/api/services/:id", requireAuth, async (c) => {
      WHERE id = ? AND studio_id = ?`
   )
     .bind(
-      body.name?.trim() ?? existing.name,
-      body.description !== undefined ? body.description : existing.description,
-      body.price_cents !== undefined ? Math.round(body.price_cents) : existing.price_cents,
-      body.duration_minutes !== undefined
-        ? Math.round(body.duration_minutes)
-        : existing.duration_minutes,
+      nextName,
+      body.description !== undefined
+        ? body.description
+          ? body.description.slice(0, 500)
+          : null
+        : existing.description,
+      nextPrice,
+      nextDuration,
       body.is_refill !== undefined ? (body.is_refill ? 1 : 0) : existing.is_refill ? 1 : 0,
       body.refill_weeks_recommended !== undefined
         ? body.refill_weeks_recommended
@@ -331,6 +708,32 @@ app.delete("/api/services/:id", requireAuth, async (c) => {
   await c.env.DB.prepare("DELETE FROM services WHERE id = ? AND studio_id = ?")
     .bind(id, studioId)
     .run();
+  return c.json({ ok: true });
+});
+
+// ============================================================================
+// ACCOUNT GDPR (Export Art. 15/20 & Erasure Art. 17)
+// ============================================================================
+app.get("/api/account/export", requireAuth, async (c) => {
+  const payload = await exportStudioAccount(c.env.DB, c.get("userId"), c.get("studioId"));
+  if (!payload) return c.json({ error: "Account non trovato" }, 404);
+  return c.json(payload);
+});
+
+app.delete("/api/account", requireAuth, async (c) => {
+  const body = await c.req.json<{ password?: string }>().catch(() => ({ password: "" }));
+  const password = body.password || "";
+  if (!password) {
+    return c.json({ error: "Inserisci la password per confermare l'eliminazione" }, 400);
+  }
+  const user = await c.env.DB.prepare("SELECT password_hash FROM users WHERE id = ?")
+    .bind(c.get("userId"))
+    .first<{ password_hash: string }>();
+  if (!user || !(await verifyPassword(password, user.password_hash))) {
+    return c.json({ error: "Password non corretta" }, 403);
+  }
+  await eraseStudioAccount(c.env, c.get("userId"), c.get("studioId"));
+  clearSessionCookie(c);
   return c.json({ ok: true });
 });
 
@@ -359,14 +762,21 @@ app.post("/api/clients", requireAuth, async (c) => {
   if (!body.full_name?.trim()) {
     return c.json({ error: "Il nome cliente è obbligatorio" }, 400);
   }
+  if (body.allergies?.trim() && !body.gdpr_health_consent) {
+    return c.json(
+      { error: "Attiva il consenso GDPR Art. 9 prima di salvare dati su allergie o sensibilità" },
+      400
+    );
+  }
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
+  const retentionExpiry = computeClientRetentionExpiry();
   await c.env.DB.prepare(
     `INSERT INTO clients (
        id, studio_id, full_name, phone_e164, ig_username, notes, allergies,
-       technical_profile_json, gdpr_health_consent_at, photo_consent_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       technical_profile_json, gdpr_health_consent_at, photo_consent_at, retention_expires_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       id,
@@ -378,9 +788,39 @@ app.post("/api/clients", requireAuth, async (c) => {
       body.allergies?.trim() || null,
       JSON.stringify(body.technical_profile || {}),
       body.gdpr_health_consent ? now : null,
-      body.photo_consent ? now : null
+      body.photo_consent ? now : null,
+      retentionExpiry
     )
     .run();
+
+  const ip = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for");
+  const ua = c.req.header("user-agent");
+  if (body.gdpr_health_consent) {
+    await recordConsentEvent(c.env.DB, {
+      studioId,
+      subjectType: "client",
+      subjectId: id,
+      purpose: "health_data_art9",
+      granted: true,
+      mechanism: "studio_client_create",
+      ipAddress: ip,
+      userAgent: ua,
+      createdAt: now,
+    });
+  }
+  if (body.photo_consent) {
+    await recordConsentEvent(c.env.DB, {
+      studioId,
+      subjectType: "client",
+      subjectId: id,
+      purpose: "technical_photos",
+      granted: true,
+      mechanism: "studio_client_create",
+      ipAddress: ip,
+      userAgent: ua,
+      createdAt: now,
+    });
+  }
 
   const client = await withStudioScope(c.env.DB, studioId).getClient(id);
   return c.json({ client }, 201);
@@ -393,31 +833,45 @@ app.get("/api/clients/:id", requireAuth, async (c) => {
   const client = await repo.getClient(id);
   if (!client) return c.json({ error: "Cliente non trovata" }, 404);
 
-  const { results: history } = await c.env.DB.prepare(
-    `SELECT a.*, s.name AS service_name
-     FROM appointments a
-     LEFT JOIN services s ON s.id = a.service_id AND s.studio_id = a.studio_id
-     WHERE a.studio_id = ? AND a.client_id = ?
-     ORDER BY a.starts_at DESC`
-  )
-    .bind(studioId, id)
-    .all();
-
-  const { results: photoRows } = await c.env.DB.prepare(
-    `SELECT id, client_id, label, mime_type, created_at
-     FROM client_photos
-     WHERE studio_id = ? AND client_id = ?
-     ORDER BY created_at DESC`
-  )
-    .bind(studioId, id)
-    .all<{ id: string; client_id: string; label: string; mime_type: string; created_at: string }>();
+  const [{ results: history }, { results: photoRows }, consents] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT a.*, s.name AS service_name
+       FROM appointments a
+       LEFT JOIN services s ON s.id = a.service_id AND s.studio_id = a.studio_id
+       WHERE a.studio_id = ? AND a.client_id = ?
+       ORDER BY a.starts_at DESC`
+    )
+      .bind(studioId, id)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT id, client_id, label, mime_type, created_at
+       FROM client_photos
+       WHERE studio_id = ? AND client_id = ?
+       ORDER BY created_at DESC`
+    )
+      .bind(studioId, id)
+      .all<{ id: string; client_id: string; label: string; mime_type: string; created_at: string }>(),
+    listClientConsentRecords(c.env.DB, studioId, id),
+  ]);
 
   const photos = photoRows.map((p) => ({
     ...p,
     url: `/api/clients/${id}/photos/${p.id}`,
   }));
 
-  return c.json({ client, history, photos });
+  return c.json({ client, history, photos, consents });
+});
+
+app.get("/api/clients/:id/export", requireAuth, async (c) => {
+  const payload = await exportClientData(c.env.DB, c.get("studioId"), c.req.param("id"));
+  if (!payload) return c.json({ error: "Cliente non trovata" }, 404);
+  return c.json(payload);
+});
+
+app.delete("/api/clients/:id", requireAuth, async (c) => {
+  const res = await eraseClientData(c.env, c.get("studioId"), c.req.param("id"));
+  if (!res.deletedClient) return c.json({ error: "Cliente non trovata" }, 404);
+  return c.json({ ok: true, deletedPhotos: res.deletedPhotos });
 });
 
 app.put("/api/clients/:id", requireAuth, async (c) => {
@@ -435,6 +889,10 @@ app.put("/api/clients/:id", requireAuth, async (c) => {
     technical_profile?: Record<string, unknown>;
     gdpr_health_consent?: boolean;
     photo_consent?: boolean;
+    wa_reminder_opt_out?: boolean;
+    processing_restricted?: boolean;
+    no_show_count?: number;
+    booking_blocked?: boolean;
   }>();
 
   const now = new Date().toISOString();
@@ -445,6 +903,14 @@ app.put("/api/clients/:id", requireAuth, async (c) => {
         ? existing.gdpr_health_consent_at || now
         : null;
 
+  const nextAllergies = body.allergies !== undefined ? body.allergies : existing.allergies;
+  if (nextAllergies?.trim() && !healthConsentAt) {
+    return c.json(
+      { error: "Attiva il consenso GDPR Art. 9 prima di salvare dati su allergie o sensibilità" },
+      400
+    );
+  }
+
   const photoConsentAt =
     body.photo_consent === undefined
       ? existing.photo_consent_at
@@ -452,10 +918,40 @@ app.put("/api/clients/:id", requireAuth, async (c) => {
         ? existing.photo_consent_at || now
         : null;
 
+  const nextWaOptOut =
+    body.wa_reminder_opt_out === undefined
+      ? Boolean(existing.wa_reminder_opt_out)
+      : Boolean(body.wa_reminder_opt_out);
+  const waConsentAt =
+    body.wa_reminder_opt_out === undefined
+      ? (existing.wa_reminder_consent_at ?? null)
+      : nextWaOptOut
+        ? null
+        : existing.wa_reminder_consent_at || now;
+
+  const nextRestricted =
+    body.processing_restricted === undefined
+      ? Boolean(existing.processing_restricted)
+      : Boolean(body.processing_restricted);
+
+  const nextNoShowCount =
+    body.no_show_count !== undefined
+      ? Math.max(0, Math.floor(Number(body.no_show_count)))
+      : existing.no_show_count;
+
+  const nextBookingBlocked =
+    body.booking_blocked !== undefined
+      ? Boolean(body.booking_blocked)
+      : Boolean(existing.booking_blocked);
+
+  const retentionExpiry = computeClientRetentionExpiry();
+
   await c.env.DB.prepare(
     `UPDATE clients
      SET full_name = ?, phone_e164 = ?, ig_username = ?, notes = ?, allergies = ?,
-         technical_profile_json = ?, gdpr_health_consent_at = ?, photo_consent_at = ?
+         technical_profile_json = ?, gdpr_health_consent_at = ?, photo_consent_at = ?,
+         wa_reminder_consent_at = ?, wa_reminder_opt_out = ?, processing_restricted = ?,
+         no_show_count = ?, booking_blocked = ?, retention_expires_at = ?
      WHERE id = ? AND studio_id = ?`
   )
     .bind(
@@ -465,14 +961,87 @@ app.put("/api/clients/:id", requireAuth, async (c) => {
         ? body.ig_username?.trim().replace(/^@/, "") || null
         : existing.ig_username,
       body.notes !== undefined ? body.notes : existing.notes,
-      body.allergies !== undefined ? body.allergies : existing.allergies,
+      nextAllergies,
       JSON.stringify(body.technical_profile ?? existing.technical_profile),
       healthConsentAt,
       photoConsentAt,
+      waConsentAt,
+      nextWaOptOut ? 1 : 0,
+      nextRestricted ? 1 : 0,
+      nextNoShowCount,
+      nextBookingBlocked ? 1 : 0,
+      retentionExpiry,
       id,
       studioId
     )
     .run();
+
+  const ip = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for");
+  const ua = c.req.header("user-agent");
+  if (
+    body.gdpr_health_consent !== undefined &&
+    Boolean(body.gdpr_health_consent) !== Boolean(existing.gdpr_health_consent_at)
+  ) {
+    await recordConsentEvent(c.env.DB, {
+      studioId,
+      subjectType: "client",
+      subjectId: id,
+      purpose: "health_data_art9",
+      granted: Boolean(body.gdpr_health_consent),
+      mechanism: "studio_client_card",
+      ipAddress: ip,
+      userAgent: ua,
+      createdAt: now,
+    });
+  }
+  if (
+    body.photo_consent !== undefined &&
+    Boolean(body.photo_consent) !== Boolean(existing.photo_consent_at)
+  ) {
+    await recordConsentEvent(c.env.DB, {
+      studioId,
+      subjectType: "client",
+      subjectId: id,
+      purpose: "technical_photos",
+      granted: Boolean(body.photo_consent),
+      mechanism: "studio_client_card",
+      ipAddress: ip,
+      userAgent: ua,
+      createdAt: now,
+    });
+  }
+  if (
+    body.wa_reminder_opt_out !== undefined &&
+    nextWaOptOut !== Boolean(existing.wa_reminder_opt_out)
+  ) {
+    await recordConsentEvent(c.env.DB, {
+      studioId,
+      subjectType: "client",
+      subjectId: id,
+      purpose: "wa_reminders",
+      granted: !nextWaOptOut,
+      mechanism: "studio_client_card",
+      ipAddress: ip,
+      userAgent: ua,
+      createdAt: now,
+    });
+  }
+  if (
+    body.processing_restricted !== undefined &&
+    nextRestricted !== Boolean(existing.processing_restricted)
+  ) {
+    await recordConsentEvent(c.env.DB, {
+      studioId,
+      subjectType: "client",
+      subjectId: id,
+      purpose: "processing_restriction",
+      granted: nextRestricted,
+      mechanism: "studio_client_card",
+      ipAddress: ip,
+      userAgent: ua,
+      createdAt: now,
+    });
+  }
 
   const client = await withStudioScope(c.env.DB, studioId).getClient(id);
   return c.json({ client });
@@ -488,33 +1057,28 @@ app.post("/api/clients/:id/photos", requireAuth, async (c) => {
   }
 
   const body = await c.req.json<{ label?: string; data_url?: string; mime_type?: string }>();
-  if (!body.data_url || !body.data_url.startsWith("data:image/")) {
-    return c.json({ error: "Immagine non valida" }, 400);
-  }
-  if (body.data_url.length > 500_000) {
-    return c.json({ error: "Foto troppo grande (max ~350KB compressa)" }, 400);
+  const validation = validatePhotoUpload(body.data_url, body.mime_type);
+  if (!validation.ok) {
+    return c.json({ error: validation.error }, 400);
   }
 
   const photoId = crypto.randomUUID();
-  const mimeType = body.mime_type || "image/webp";
+  const { bytes, mimeType, normalizedDataUrl } = validation;
+  const safeLabel = (body.label || "Prima/Dopo").trim().slice(0, 80) || "Prima/Dopo";
 
   if (c.env.PHOTOS) {
-    const base64 = body.data_url.split(",")[1] || "";
-    const bin = atob(base64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const r2Key = `${studioId}/${clientId}/${photoId}`;
     await c.env.PHOTOS.put(r2Key, bytes, { httpMetadata: { contentType: mimeType } });
     await c.env.DB.prepare(
       "INSERT INTO client_photos (id, studio_id, client_id, label, mime_type, r2_key) VALUES (?, ?, ?, ?, ?, ?)"
     )
-      .bind(photoId, studioId, clientId, body.label || "Prima/Dopo", mimeType, r2Key)
+      .bind(photoId, studioId, clientId, safeLabel, mimeType, r2Key)
       .run();
   } else {
     await c.env.DB.prepare(
       "INSERT INTO client_photos (id, studio_id, client_id, label, mime_type, data_url) VALUES (?, ?, ?, ?, ?, ?)"
     )
-      .bind(photoId, studioId, clientId, body.label || "Prima/Dopo", mimeType, body.data_url)
+      .bind(photoId, studioId, clientId, safeLabel, mimeType, normalizedDataUrl)
       .run();
   }
 
@@ -523,7 +1087,7 @@ app.post("/api/clients/:id/photos", requireAuth, async (c) => {
       photo: {
         id: photoId,
         client_id: clientId,
-        label: body.label || "Prima/Dopo",
+        label: safeLabel,
         mime_type: mimeType,
         url: `/api/clients/${clientId}/photos/${photoId}`,
       },
@@ -545,25 +1109,46 @@ app.get("/api/clients/:id/photos/:photoId", requireAuth, async (c) => {
 
   if (!row) return c.json({ error: "Foto non trovata" }, 404);
 
+  const safeMime = isSafeImageMime(row.mime_type) ? row.mime_type : null;
+  const contentType = safeMime ?? "application/octet-stream";
+  const ext = safeMime ? extensionForImageMime(safeMime) : "bin";
+  const disposition = safeMime
+    ? `inline; filename="photo.${ext}"`
+    : `attachment; filename="photo.${ext}"`;
+
+  const applyPhotoSecurityHeaders = (headers: Headers) => {
+    headers.set("Content-Type", contentType);
+    headers.set("Content-Disposition", disposition);
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("X-Frame-Options", "DENY");
+    headers.set("Referrer-Policy", "no-referrer");
+    headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+    headers.set("Cache-Control", "private, no-store");
+  };
+
   if (row.r2_key && c.env.PHOTOS) {
     const obj = await c.env.PHOTOS.get(row.r2_key);
     if (!obj) return c.json({ error: "File R2 mancante" }, 404);
     const headers = new Headers();
     obj.writeHttpMetadata(headers);
-    if (!headers.has("Content-Type")) headers.set("Content-Type", row.mime_type);
+    applyPhotoSecurityHeaders(headers);
     headers.set("etag", obj.httpEtag);
-    headers.set("Cache-Control", "private, max-age=3600");
     return new Response(obj.body, { headers });
   }
 
   if (row.data_url) {
     const base64 = row.data_url.split(",")[1] || "";
-    const bin = atob(base64);
+    let bin: string;
+    try {
+      bin = atob(base64);
+    } catch {
+      return c.json({ error: "Dati foto corrotti" }, 500);
+    }
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new Response(bytes, {
-      headers: { "Content-Type": row.mime_type, "Cache-Control": "private, max-age=3600" },
-    });
+    const headers = new Headers();
+    applyPhotoSecurityHeaders(headers);
+    return new Response(bytes, { headers });
   }
 
   return c.json({ error: "Dati foto non disponibili" }, 404);
@@ -624,8 +1209,13 @@ app.post("/api/appointments", requireAuth, async (c) => {
   const repo = withStudioScope(c.env.DB, studioId);
   let clientId = body.client_id;
 
-  if (!clientId) {
-    if (!body.client_name?.trim()) {
+  if (clientId) {
+    const existingClient = await repo.getClient(clientId);
+    if (!existingClient) {
+      return c.json({ error: "Cliente non trovata" }, 404);
+    }
+  } else {
+    if (!body.client_name?.trim() || body.client_name.trim().length > 120) {
       return c.json({ error: "Seleziona o inserisci il nome della cliente" }, 400);
     }
     const phone = normalizePhoneE164(body.client_phone);
@@ -649,11 +1239,20 @@ app.post("/api/appointments", requireAuth, async (c) => {
 
   const service = body.service_id ? await repo.getService(body.service_id) : null;
   const durationMin = service?.duration_minutes ?? 60;
-  const priceCents = body.price_cents ?? service?.price_cents ?? 5000;
+  const priceCents = Math.round(Number(body.price_cents ?? service?.price_cents ?? 5000));
   const startDate = new Date(body.starts_at);
+  if (Number.isNaN(startDate.getTime())) {
+    return c.json({ error: "Data e ora di inizio non valide" }, 400);
+  }
   const endDate = body.ends_at
     ? new Date(body.ends_at)
     : new Date(startDate.getTime() + durationMin * 60_000);
+  if (Number.isNaN(endDate.getTime()) || endDate.getTime() <= startDate.getTime()) {
+    return c.json({ error: "Intervallo orario non valido" }, 400);
+  }
+  if (!Number.isFinite(priceCents) || priceCents < 0 || priceCents > 10_000_000) {
+    return c.json({ error: "Prezzo non valido" }, 400);
+  }
 
   const id = crypto.randomUUID();
   const manageToken = generateToken(16);
@@ -671,7 +1270,7 @@ app.post("/api/appointments", requireAuth, async (c) => {
       endDate.toISOString(),
       priceCents,
       manageToken,
-      body.notes?.trim() || null
+      body.notes?.trim().slice(0, 500) || null
     )
     .run();
 
@@ -695,16 +1294,30 @@ app.put("/api/appointments/:id", requireAuth, async (c) => {
     .first<Record<string, unknown>>();
   if (!current) return c.json({ error: "Appuntamento non trovato" }, 404);
 
+  const nextStartsDate = new Date(String(body.starts_at ?? current.starts_at));
+  const nextEndsDate = new Date(String(body.ends_at ?? current.ends_at));
+  const nextPrice = Math.round(Number(body.price_cents ?? current.price_cents));
+  if (
+    Number.isNaN(nextStartsDate.getTime()) ||
+    Number.isNaN(nextEndsDate.getTime()) ||
+    nextEndsDate.getTime() <= nextStartsDate.getTime() ||
+    !Number.isFinite(nextPrice) ||
+    nextPrice < 0 ||
+    nextPrice > 10_000_000
+  ) {
+    return c.json({ error: "Parametri appuntamento non validi" }, 400);
+  }
+
   await c.env.DB.prepare(
     `UPDATE appointments
      SET starts_at = ?, ends_at = ?, price_cents = ?, notes = ?
      WHERE id = ? AND studio_id = ?`
   )
     .bind(
-      body.starts_at ?? current.starts_at,
-      body.ends_at ?? current.ends_at,
-      body.price_cents ?? current.price_cents,
-      body.notes !== undefined ? body.notes : current.notes,
+      nextStartsDate.toISOString(),
+      nextEndsDate.toISOString(),
+      nextPrice,
+      body.notes !== undefined ? (body.notes ? body.notes.slice(0, 500) : null) : current.notes,
       id,
       studioId
     )
@@ -793,6 +1406,9 @@ app.post("/api/appointments/:id/status", requireAuth, async (c) => {
 app.get("/api/finance", requireAuth, async (c) => {
   const studioId = c.get("studioId");
   const periodYm = c.req.query("period") || currentPeriodYm();
+  if (!/^\d{4}-\d{2}$/.test(periodYm)) {
+    return c.json({ error: "Formato periodo non valido (atteso YYYY-MM)" }, 400);
+  }
   const repo = withStudioScope(c.env.DB, studioId);
 
   const [studio, entries, appts, usage] = await Promise.all([
@@ -908,13 +1524,32 @@ app.post("/api/push/subscribe", requireAuth, async (c) => {
     endpoint: string;
     keys: { p256dh: string; auth: string };
   }>();
-  if (!body.endpoint || !body.keys?.p256dh || !body.keys?.auth) {
-    return c.json({ error: "Sottoscrizione push non valida" }, 400);
+  if (
+    !body.endpoint ||
+    !validateWebPushEndpoint(body.endpoint) ||
+    !body.keys?.p256dh ||
+    !body.keys?.auth ||
+    body.keys.p256dh.length > 256 ||
+    body.keys.auth.length > 128
+  ) {
+    return c.json({ error: "Sottoscrizione push non valida o dominio non consentito" }, 400);
   }
+
+  const existingSub = await c.env.DB.prepare(
+    "SELECT studio_id FROM push_subscriptions WHERE endpoint = ? LIMIT 1"
+  )
+    .bind(body.endpoint)
+    .first<{ studio_id: string }>();
+  if (existingSub && existingSub.studio_id !== studioId) {
+    return c.json({ error: "Endpoint push già associato a un altro studio" }, 409);
+  }
+
   await c.env.DB.prepare(
     `INSERT INTO push_subscriptions (id, studio_id, endpoint, p256dh, auth)
      VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT (endpoint) DO UPDATE SET studio_id = excluded.studio_id, p256dh = excluded.p256dh, auth = excluded.auth`
+     ON CONFLICT (endpoint) DO UPDATE
+     SET p256dh = excluded.p256dh, auth = excluded.auth
+     WHERE push_subscriptions.studio_id = excluded.studio_id`
   )
     .bind(crypto.randomUUID(), studioId, body.endpoint, body.keys.p256dh, body.keys.auth)
     .run();
@@ -954,8 +1589,16 @@ app.get("/api/public/studio/:slug", async (c) => {
 });
 
 app.get("/api/public/studio/:slug/slots", async (c) => {
-  const dateStr = c.req.query("date") || "";
-  const serviceId = c.req.query("serviceId") || "";
+  const dateStr = (c.req.query("date") || "").trim();
+  const serviceId = (c.req.query("serviceId") || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return c.json({ error: "Formato data non valido (YYYY-MM-DD)" }, 400);
+  }
+  const baseDay = new Date(`${dateStr}T00:00:00.000Z`);
+  if (Number.isNaN(baseDay.getTime())) {
+    return c.json({ error: "Data non valida" }, 400);
+  }
+
   const row = await c.env.DB.prepare("SELECT * FROM studios WHERE slug = ?")
     .bind(c.req.param("slug"))
     .first<Record<string, unknown>>();
@@ -964,7 +1607,9 @@ app.get("/api/public/studio/:slug/slots", async (c) => {
   const studio = mapStudioRow(row);
   const repo = withStudioScope(c.env.DB, studio.id);
   const service = await repo.getService(serviceId);
-  if (!service) return c.json({ error: "Servizio non trovato" }, 404);
+  if (!service || !service.active) {
+    return c.json({ error: "Servizio non trovato" }, 404);
+  }
 
   const dayStart = `${dateStr}T00:00:00.000Z`;
   const dayEnd = `${dateStr}T23:59:59.999Z`;
@@ -973,6 +1618,21 @@ app.get("/api/public/studio/:slug/slots", async (c) => {
   const toIso = new Date(new Date(dayEnd).getTime() + 86400_000).toISOString();
   const existing = await repo.listAppointments(fromIso, toIso);
 
+  const closeHolidays = studio.booking_rules.close_italian_holidays ?? true;
+  const closedDates = studio.booking_rules.closed_dates ?? [];
+  const closures = studio.booking_rules.closures ?? [];
+  const minAdvanceHours = studio.booking_rules.min_advance_hours ?? 48;
+  const maxAdvanceDays = studio.booking_rules.max_advance_days ?? 30;
+  const closure = getDayClosureInfo({
+    dateStr,
+    openingHours: studio.opening_hours,
+    closeItalianHolidays: closeHolidays,
+    closedDates,
+    closures,
+    maxAdvanceDays,
+    timeZone: studio.timezone,
+  });
+
   const slots = getAvailableSlots({
     dateStr,
     openingHours: studio.opening_hours,
@@ -980,13 +1640,47 @@ app.get("/api/public/studio/:slug/slots", async (c) => {
     pauseMinutes: studio.booking_rules.pause_minutes,
     existingAppointments: existing,
     lastBookingTime: studio.booking_rules.last_booking_time,
+    minAdvanceHours,
+    maxAdvanceDays,
+    closeItalianHolidays: closeHolidays,
+    closedDates,
+    closures,
     timeZone: studio.timezone,
   });
 
-  return c.json({ slots });
+  let closureLabel = closure.label;
+  if (
+    !closure.closed &&
+    slots.length === 0 &&
+    minAdvanceHours > 0 &&
+    /^\d{4}-\d{2}-\d{2}$/.test(dateStr) &&
+    localDateTimeToUtc(dateStr, "23:59", studio.timezone).getTime() <
+      Date.now() + minAdvanceHours * 3600_000
+  ) {
+    closureLabel = `È necessario prenotare con almeno ${minAdvanceHours} ore di anticipo.`;
+  }
+
+  return c.json({
+    slots,
+    closure_reason: closure.reason,
+    closure_label: closureLabel,
+  });
 });
 
 app.post("/api/public/studio/:slug/book", async (c) => {
+  const rawIp = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for");
+  const bookIpKey = await buildRateLimitClientKey(rawIp);
+  const bookLimit = await checkRateLimit(c.env.DB, {
+    bucket: "public_book",
+    identifier: bookIpKey,
+    maxRequests: 10,
+    windowSeconds: 3600,
+  });
+  if (!bookLimit.allowed) {
+    c.header("Retry-After", String(bookLimit.retryAfterSec));
+    return c.json({ error: "Troppe richieste di prenotazione. Riprova più tardi." }, 429);
+  }
+
   const row = await c.env.DB.prepare("SELECT * FROM studios WHERE slug = ?")
     .bind(c.req.param("slug"))
     .first<Record<string, unknown>>();
@@ -1001,42 +1695,178 @@ app.post("/api/public/studio/:slug/book", async (c) => {
     full_name: string;
     phone: string;
     notes?: string;
-    gdpr_consent: boolean;
+    privacy_acknowledged?: boolean;
+    gdpr_consent?: boolean;
+    wa_reminder_consent?: boolean;
   }>();
 
-  if (!body.full_name?.trim() || !body.phone?.trim() || !body.starts_at || !body.service_id) {
+  if (
+    !body.full_name?.trim() ||
+    body.full_name.trim().length > 120 ||
+    !body.phone?.trim() ||
+    !body.starts_at ||
+    !body.service_id
+  ) {
     return c.json({ error: "Compila tutti i campi obbligatori" }, 400);
   }
-  if (!body.gdpr_consent) {
-    return c.json({ error: "Accetta il consenso privacy per procedere" }, 400);
+  const privacyOk = Boolean(body.privacy_acknowledged ?? body.gdpr_consent);
+  if (!privacyOk) {
+    return c.json({ error: "Accetta l'informativa privacy per procedere" }, 400);
   }
+  const waOptIn = Boolean(body.wa_reminder_consent);
 
   const service = await repo.getService(body.service_id);
-  if (!service) return c.json({ error: "Servizio non disponibile" }, 404);
+  if (!service || !service.active) {
+    return c.json({ error: "Servizio non disponibile" }, 404);
+  }
 
   const phoneE164 = normalizePhoneE164(body.phone);
-  if (!phoneE164) return c.json({ error: "Numero di telefono non valido" }, 400);
-
-  let clientId: string;
-  const existingClient = await c.env.DB.prepare(
-    "SELECT id FROM clients WHERE studio_id = ? AND phone_e164 = ?"
-  )
-    .bind(studio.id, phoneE164)
-    .first<{ id: string }>();
-
-  if (existingClient) {
-    clientId = existingClient.id;
-  } else {
-    clientId = crypto.randomUUID();
-    await c.env.DB.prepare(
-      "INSERT INTO clients (id, studio_id, full_name, phone_e164, gdpr_health_consent_at) VALUES (?, ?, ?, ?, ?)"
-    )
-      .bind(clientId, studio.id, body.full_name.trim(), phoneE164, new Date().toISOString())
-      .run();
+  if (!phoneE164 || !/^\+\d{8,15}$/.test(phoneE164)) {
+    return c.json({ error: "Numero di telefono non valido" }, 400);
   }
 
   const startDate = new Date(body.starts_at);
+  if (Number.isNaN(startDate.getTime())) {
+    return c.json({ error: "Data o orario non valido" }, 400);
+  }
+  const minAdvanceHours = studio.booking_rules.min_advance_hours ?? 48;
+  if (minAdvanceHours > 0 && startDate.getTime() - Date.now() < minAdvanceHours * 3600_000) {
+    return c.json(
+      { error: `È necessario prenotare con almeno ${minAdvanceHours} ore di anticipo.` },
+      400
+    );
+  }
+  const maxDays = studio.booking_rules.max_advance_days ?? 30;
+  const closures = studio.booking_rules.closures ?? [];
+  const closedDates = studio.booking_rules.closed_dates ?? [];
+  const closeHolidays = studio.booking_rules.close_italian_holidays ?? true;
+  const reqDateStr = getLocalDateStr(startDate, studio.timezone);
+  const closure = getDayClosureInfo({
+    dateStr: reqDateStr,
+    openingHours: studio.opening_hours,
+    closeItalianHolidays: closeHolidays,
+    closedDates,
+    closures,
+    maxAdvanceDays: maxDays,
+    timeZone: studio.timezone,
+  });
+  if (closure.closed) {
+    return c.json({ error: closure.label || "Lo studio è chiuso in questa giornata." }, 400);
+  }
   const endDate = new Date(startDate.getTime() + service.duration_minutes * 60_000);
+  if (
+    hasBlockedHalfDayOverlap(
+      startDate.getTime(),
+      endDate.getTime(),
+      reqDateStr,
+      closures,
+      closedDates,
+      studio.timezone
+    )
+  ) {
+    return c.json({ error: "Lo studio è chiuso in questa fascia oraria." }, 400);
+  }
+
+  // Enforce opening hours, last_booking_time and conflict/double-booking check
+  const rangeFromIso = new Date(startDate.getTime() - 36 * 3600_000).toISOString();
+  const rangeToIso = new Date(startDate.getTime() + 48 * 3600_000).toISOString();
+  const existingAppts = await repo.listAppointments(rangeFromIso, rangeToIso);
+  const availableSlots = getAvailableSlots({
+    dateStr: reqDateStr,
+    openingHours: studio.opening_hours,
+    durationMinutes: service.duration_minutes,
+    pauseMinutes: studio.booking_rules.pause_minutes,
+    existingAppointments: existingAppts,
+    lastBookingTime: studio.booking_rules.last_booking_time,
+    minAdvanceHours,
+    maxAdvanceDays: maxDays,
+    closeItalianHolidays: closeHolidays,
+    closedDates,
+    closures,
+    timeZone: studio.timezone,
+  });
+  const matchedSlot = availableSlots.find((s) => s.starts_at === startDate.toISOString());
+  if (!matchedSlot) {
+    return c.json({ error: "Lo slot selezionato non è più disponibile." }, 409);
+  }
+
+  const nowIso = new Date().toISOString();
+  const retentionExpiry = computeClientRetentionExpiry();
+  let clientId: string;
+  const existingClient = await c.env.DB.prepare(
+    "SELECT id, no_show_count, COALESCE(booking_blocked, 0) AS booking_blocked FROM clients WHERE studio_id = ? AND phone_e164 = ?"
+  )
+    .bind(studio.id, phoneE164)
+    .first<{ id: string; no_show_count: number | null; booking_blocked: number }>();
+
+  if (existingClient) {
+    const maxNoShows = studio.booking_rules.max_no_shows_before_block ?? 3;
+    const isBlocked =
+      Number(existingClient.booking_blocked ?? 0) === 1 ||
+      (maxNoShows > 0 && Number(existingClient.no_show_count ?? 0) >= maxNoShows);
+    if (isBlocked) {
+      return c.json(
+        {
+          error:
+            "Per prenotare un nuovo appuntamento ti chiediamo di chiamare o contattare direttamente lo studio.",
+        },
+        403
+      );
+    }
+    clientId = existingClient.id;
+    await c.env.DB.prepare(
+      `UPDATE clients
+       SET retention_expires_at = ?,
+           wa_reminder_opt_out = ?,
+           wa_reminder_consent_at = CASE WHEN ? = 1 THEN COALESCE(wa_reminder_consent_at, ?) ELSE NULL END
+       WHERE id = ? AND studio_id = ?`
+    )
+      .bind(retentionExpiry, waOptIn ? 0 : 1, waOptIn ? 1 : 0, nowIso, clientId, studio.id)
+      .run();
+  } else {
+    clientId = crypto.randomUUID();
+    await c.env.DB.prepare(
+      `INSERT INTO clients (
+         id, studio_id, full_name, phone_e164,
+         wa_reminder_consent_at, wa_reminder_opt_out, retention_expires_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        clientId,
+        studio.id,
+        body.full_name.trim(),
+        phoneE164,
+        waOptIn ? nowIso : null,
+        waOptIn ? 0 : 1,
+        retentionExpiry
+      )
+      .run();
+  }
+
+  const ua = c.req.header("user-agent");
+  await recordConsentEvent(c.env.DB, {
+    studioId: studio.id,
+    subjectType: "client",
+    subjectId: clientId,
+    purpose: "booking_privacy_ack",
+    granted: true,
+    mechanism: "public_booking_form",
+    ipAddress: rawIp,
+    userAgent: ua,
+    createdAt: nowIso,
+  });
+  await recordConsentEvent(c.env.DB, {
+    studioId: studio.id,
+    subjectType: "client",
+    subjectId: clientId,
+    purpose: "wa_reminders",
+    granted: waOptIn,
+    mechanism: "public_booking_form",
+    ipAddress: rawIp,
+    userAgent: ua,
+    createdAt: nowIso,
+  });
+
   const appointmentId = crypto.randomUUID();
   const manageToken = generateToken(16);
 
@@ -1049,34 +1879,129 @@ app.post("/api/public/studio/:slug/book", async (c) => {
       studio.id,
       clientId,
       service.id,
-      startDate.toISOString(),
-      endDate.toISOString(),
+      matchedSlot.starts_at,
+      matchedSlot.ends_at,
       service.price_cents,
       manageToken,
-      body.notes?.trim() || null
+      body.notes?.trim().slice(0, 500) || null
     )
     .run();
 
   return c.json({ id: appointmentId, manage_token: manageToken }, 201);
 });
 
+app.use("/api/public/manage/*", async (c, next) => {
+  if (c.req.method.toUpperCase() === "POST") {
+    const ipKey = await buildRateLimitClientKey(
+      c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for")
+    );
+    const limit = await checkRateLimit(c.env.DB, {
+      bucket: "public_manage",
+      identifier: ipKey,
+      maxRequests: 30,
+      windowSeconds: 900,
+    });
+    if (!limit.allowed) {
+      c.header("Retry-After", String(limit.retryAfterSec));
+      return c.json({ error: "Troppe operazioni ravvicinate. Riprova tra poco." }, 429);
+    }
+  }
+  return next();
+});
+
 app.get("/api/public/manage/:token", async (c) => {
   const row = await c.env.DB.prepare(
-    `SELECT a.*, c.full_name AS client_name, s.name AS studio_name, s.slug AS studio_slug,
-            s.timezone, s.opening_hours_json, s.booking_rules_json,
-            COALESCE(sv.name, 'Trattamento') AS service_name,
-            COALESCE(sv.duration_minutes, 60) AS duration_minutes
+    `SELECT a.id, a.service_id, a.starts_at, a.ends_at, a.status,
+            c.full_name AS client_name, COALESCE(c.wa_reminder_opt_out, 0) AS wa_reminder_opt_out,
+            s.name AS studio_name, s.slug AS studio_slug,
+            s.booking_rules_json,
+            s.address AS studio_address, s.address_notes AS studio_address_notes,
+            COALESCE(sv.name, 'Trattamento') AS service_name
      FROM appointments a
-     JOIN clients c ON c.id = a.client_id
+     JOIN clients c ON c.id = a.client_id AND c.studio_id = a.studio_id
      JOIN studios s ON s.id = a.studio_id
-     LEFT JOIN services sv ON sv.id = a.service_id
+     LEFT JOIN services sv ON sv.id = a.service_id AND sv.studio_id = a.studio_id
      WHERE a.manage_token = ?`
   )
     .bind(c.req.param("token"))
     .first<Record<string, unknown>>();
 
   if (!row) return c.json({ error: "Appuntamento non trovato" }, 404);
-  return c.json({ appointment: row });
+
+  const isConfirmed = row.status === "confirmed";
+  const hasStudioAddress = Boolean(row.studio_address);
+  let parsedRules: Record<string, unknown> = {};
+  try {
+    if (typeof row.booking_rules_json === "string") {
+      parsedRules = JSON.parse(row.booking_rules_json) as Record<string, unknown>;
+    }
+  } catch {
+    parsedRules = {};
+  }
+  const cancelNoticeHours = Number(parsedRules.cancel_notice_hours ?? 24);
+  const hoursUntilStart = (new Date(String(row.starts_at)).getTime() - Date.now()) / 3600_000;
+  const canCancelOnline = cancelNoticeHours <= 0 || hoursUntilStart >= cancelNoticeHours;
+  return c.json({
+    appointment: {
+      id: String(row.id),
+      studio_name: String(row.studio_name),
+      studio_slug: String(row.studio_slug),
+      studio_address: isConfirmed ? ((row.studio_address as string | null) ?? null) : null,
+      studio_address_notes: isConfirmed
+        ? ((row.studio_address_notes as string | null) ?? null)
+        : null,
+      has_studio_address: hasStudioAddress,
+      min_advance_hours: Number(parsedRules.min_advance_hours ?? 48),
+      max_advance_days: Number(parsedRules.max_advance_days ?? 30),
+      cancel_notice_hours: cancelNoticeHours,
+      can_cancel_online: canCancelOnline,
+      client_name: String(row.client_name),
+      service_id: (row.service_id as string | null) ?? null,
+      service_name: String(row.service_name),
+      starts_at: String(row.starts_at),
+      ends_at: String(row.ends_at),
+      status: String(row.status),
+      wa_reminder_opt_out: Number(row.wa_reminder_opt_out ?? 0) === 1,
+    },
+  });
+});
+
+app.post("/api/public/manage/:token/reminders", async (c) => {
+  const body = await c.req.json<{ enabled?: boolean }>().catch(() => ({ enabled: false }));
+  const enabled = Boolean(body.enabled);
+  const appt = await c.env.DB.prepare(
+    `SELECT a.studio_id, a.client_id
+     FROM appointments a
+     WHERE a.manage_token = ?`
+  )
+    .bind(c.req.param("token"))
+    .first<{ studio_id: string; client_id: string }>();
+
+  if (!appt) return c.json({ error: "Appuntamento non trovato" }, 404);
+
+  const nowIso = new Date().toISOString();
+  await c.env.DB.prepare(
+    `UPDATE clients
+     SET wa_reminder_opt_out = ?,
+         wa_reminder_consent_at = ?
+     WHERE id = ? AND studio_id = ?`
+  )
+    .bind(enabled ? 0 : 1, enabled ? nowIso : null, appt.client_id, appt.studio_id)
+    .run();
+
+  await recordConsentEvent(c.env.DB, {
+    studioId: appt.studio_id,
+    subjectType: "client",
+    subjectId: appt.client_id,
+    purpose: "wa_reminders",
+    granted: enabled,
+    mechanism: "client_manage_link",
+    ipAddress: c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for"),
+    userAgent: c.req.header("user-agent"),
+    createdAt: nowIso,
+  });
+
+  return c.json({ ok: true, wa_reminder_opt_out: !enabled });
 });
 
 app.post("/api/public/manage/:token/confirm", async (c) => {
@@ -1095,26 +2020,125 @@ app.post("/api/public/manage/:token/reschedule", async (c) => {
   const body = await c.req.json<{ starts_at: string }>();
   if (!body.starts_at) return c.json({ error: "Nuovo orario obbligatorio" }, 400);
 
+  const startDate = new Date(body.starts_at);
+  if (Number.isNaN(startDate.getTime())) {
+    return c.json({ error: "Data o orario non valido" }, 400);
+  }
+
   const appt = await c.env.DB.prepare(
-    `SELECT a.id, a.studio_id, a.service_id, COALESCE(sv.duration_minutes, 60) AS duration_minutes
+    `SELECT a.id, a.studio_id, a.service_id, a.status, s.timezone, s.opening_hours_json, s.booking_rules_json,
+            COALESCE(sv.duration_minutes, 60) AS duration_minutes
      FROM appointments a
-     LEFT JOIN services sv ON sv.id = a.service_id
+     JOIN studios s ON s.id = a.studio_id
+     LEFT JOIN services sv ON sv.id = a.service_id AND sv.studio_id = a.studio_id
      WHERE a.manage_token = ?`
   )
     .bind(c.req.param("token"))
-    .first<{ id: string; studio_id: string; duration_minutes: number }>();
+    .first<{
+      id: string;
+      studio_id: string;
+      status: string;
+      timezone: string;
+      opening_hours_json: string | null;
+      booking_rules_json: string | null;
+      duration_minutes: number;
+    }>();
 
   if (!appt) return c.json({ error: "Appuntamento non trovato" }, 404);
+  if (!["booked", "reminder_sent", "confirmed"].includes(appt.status)) {
+    return c.json({ error: "Questo appuntamento non può più essere spostato online" }, 400);
+  }
 
-  const startDate = new Date(body.starts_at);
+  let minAdvanceHours = 48;
+  let maxDays = 30;
+  let pauseMinutes = 15;
+  let lastBookingTime: string | null = null;
+  let closeHolidays = true;
+  let closedDates: string[] = [];
+  let closures: StudioClosureEntry[] = [];
+  let openingHours = DEFAULT_OPENING_HOURS;
+  try {
+    if (appt.booking_rules_json) {
+      const parsed = JSON.parse(appt.booking_rules_json) as Record<string, unknown>;
+      if (parsed.min_advance_hours != null) minAdvanceHours = Number(parsed.min_advance_hours);
+      if (parsed.max_advance_days != null) maxDays = Number(parsed.max_advance_days);
+      if (parsed.pause_minutes != null) pauseMinutes = Number(parsed.pause_minutes);
+      if (typeof parsed.last_booking_time === "string") lastBookingTime = parsed.last_booking_time;
+      if (parsed.close_italian_holidays !== undefined) {
+        closeHolidays = Boolean(parsed.close_italian_holidays);
+      }
+      if (Array.isArray(parsed.closed_dates)) {
+        closedDates = parsed.closed_dates.map(String);
+      }
+      if (Array.isArray(parsed.closures)) {
+        closures = parsed.closures as StudioClosureEntry[];
+      }
+    }
+    if (appt.opening_hours_json) {
+      openingHours = JSON.parse(appt.opening_hours_json) as typeof DEFAULT_OPENING_HOURS;
+    }
+  } catch {
+    maxDays = 30;
+  }
+  if (minAdvanceHours > 0 && startDate.getTime() - Date.now() < minAdvanceHours * 3600_000) {
+    return c.json(
+      { error: `È necessario spostare con almeno ${minAdvanceHours} ore di anticipo.` },
+      400
+    );
+  }
+  const tz = appt.timezone || "Europe/Rome";
+  const reqDateStr = getLocalDateStr(startDate, tz);
+  const closure = getDayClosureInfo({
+    dateStr: reqDateStr,
+    openingHours,
+    closeItalianHolidays: closeHolidays,
+    closedDates,
+    closures,
+    maxAdvanceDays: maxDays,
+    timeZone: tz,
+  });
+  if (closure.closed) {
+    return c.json({ error: closure.label || "Lo studio è chiuso in questa giornata." }, 400);
+  }
   const endDate = new Date(startDate.getTime() + appt.duration_minutes * 60_000);
+  if (hasBlockedHalfDayOverlap(startDate.getTime(), endDate.getTime(), reqDateStr, closures, closedDates, tz)) {
+    return c.json({ error: "Lo studio è chiuso in questa fascia oraria." }, 400);
+  }
+
+  const rangeFromIso = new Date(startDate.getTime() - 36 * 3600_000).toISOString();
+  const rangeToIso = new Date(startDate.getTime() + 48 * 3600_000).toISOString();
+  const { results: otherAppts } = await c.env.DB.prepare(
+    `SELECT starts_at, ends_at, status FROM appointments
+     WHERE studio_id = ? AND id != ? AND starts_at >= ? AND starts_at <= ?`
+  )
+    .bind(appt.studio_id, appt.id, rangeFromIso, rangeToIso)
+    .all<{ starts_at: string; ends_at: string; status: string }>();
+
+  const availableSlots = getAvailableSlots({
+    dateStr: reqDateStr,
+    openingHours,
+    durationMinutes: appt.duration_minutes,
+    pauseMinutes,
+    existingAppointments: otherAppts,
+    lastBookingTime,
+    minAdvanceHours,
+    maxAdvanceDays: maxDays,
+    closeItalianHolidays: closeHolidays,
+    closedDates,
+    closures,
+    timeZone: tz,
+  });
+  const matchedSlot = availableSlots.find((s) => s.starts_at === startDate.toISOString());
+  if (!matchedSlot) {
+    return c.json({ error: "Il nuovo orario selezionato non è disponibile." }, 409);
+  }
 
   await c.env.DB.prepare(
     `UPDATE appointments
      SET starts_at = ?, ends_at = ?, status = 'booked', reminder_sent_at = NULL, confirmed_at = NULL
      WHERE id = ? AND studio_id = ?`
   )
-    .bind(startDate.toISOString(), endDate.toISOString(), appt.id, appt.studio_id)
+    .bind(matchedSlot.starts_at, matchedSlot.ends_at, appt.id, appt.studio_id)
     .run();
 
   return c.json({ ok: true });
@@ -1122,9 +2146,10 @@ app.post("/api/public/manage/:token/reschedule", async (c) => {
 
 app.post("/api/public/manage/:token/cancel", async (c) => {
   const appt = await c.env.DB.prepare(
-    `SELECT a.id, a.studio_id, a.starts_at, c.full_name AS client_name, s.owner_alert_whatsapp
+    `SELECT a.id, a.studio_id, a.starts_at, a.status, c.full_name AS client_name,
+            s.owner_alert_whatsapp, s.booking_rules_json
      FROM appointments a
-     JOIN clients c ON c.id = a.client_id
+     JOIN clients c ON c.id = a.client_id AND c.studio_id = a.studio_id
      JOIN studios s ON s.id = a.studio_id
      WHERE a.manage_token = ?`
   )
@@ -1133,17 +2158,52 @@ app.post("/api/public/manage/:token/cancel", async (c) => {
       id: string;
       studio_id: string;
       starts_at: string;
+      status: string;
       client_name: string;
       owner_alert_whatsapp: string | null;
+      booking_rules_json: string | null;
     }>();
 
   if (!appt) return c.json({ error: "Appuntamento non trovato" }, 404);
+  if (!["booked", "reminder_sent", "confirmed"].includes(appt.status)) {
+    return c.json({ error: "Appuntamento già annullato o non disdicibile" }, 400);
+  }
 
-  await c.env.DB.prepare(
-    "UPDATE appointments SET status = 'cancelled_early' WHERE id = ? AND studio_id = ?"
+  let cancelNoticeHours = 24;
+  try {
+    if (appt.booking_rules_json) {
+      const parsed = JSON.parse(appt.booking_rules_json) as Record<string, unknown>;
+      if (parsed.cancel_notice_hours != null) {
+        cancelNoticeHours = Number(parsed.cancel_notice_hours);
+      }
+    }
+  } catch {
+    cancelNoticeHours = 24;
+  }
+
+  if (
+    cancelNoticeHours > 0 &&
+    new Date(appt.starts_at).getTime() - Date.now() < cancelNoticeHours * 3600_000
+  ) {
+    return c.json(
+      {
+        error: `Non è più possibile disdire online a meno di ${cancelNoticeHours} ore dall'appuntamento. Contatta direttamente lo studio.`,
+      },
+      400
+    );
+  }
+
+  const cancelRes = await c.env.DB.prepare(
+    `UPDATE appointments
+     SET status = 'cancelled_early'
+     WHERE id = ? AND studio_id = ? AND status IN ('booked', 'reminder_sent', 'confirmed')`
   )
     .bind(appt.id, appt.studio_id)
     .run();
+
+  if ((cancelRes.meta?.changes ?? 0) === 0) {
+    return c.json({ error: "Appuntamento già annullato o non disdicibile" }, 400);
+  }
 
   await runInBackground(
     c,
@@ -1163,19 +2223,29 @@ app.post("/api/public/manage/:token/cancel", async (c) => {
 // ============================================================================
 app.get("/api/webhooks/whatsapp", (c) => {
   const mode = c.req.query("hub.mode");
-  const token = c.req.query("hub.verify_token");
-  const challenge = c.req.query("hub.challenge");
-  const expected = c.env.WA_VERIFY_TOKEN || "aesthetic-book-verify-token";
-  if (mode === "subscribe" && token === expected && challenge) {
+  const token = c.req.query("hub.verify_token") || "";
+  const challenge = c.req.query("hub.challenge") || "";
+  const expected = (c.env.WA_VERIFY_TOKEN || "").trim();
+  if (!expected) {
+    return c.text("Service Unavailable", 503);
+  }
+  if (mode === "subscribe" && challenge && constantTimeStringEqual(token, expected)) {
     return c.text(challenge, 200);
   }
   return c.text("Forbidden", 403);
 });
 
 app.post("/api/webhooks/whatsapp", async (c) => {
+  const appSecret = (c.env.WA_APP_SECRET || "").trim();
+  if (!appSecret) {
+    return c.json({ error: "Webhook WhatsApp non configurato" }, 503);
+  }
   const rawBody = await c.req.text();
+  if (rawBody.length > 262_144) {
+    return c.json({ error: "Payload troppo esteso" }, 413);
+  }
   const signature = c.req.header("x-hub-signature-256");
-  const validSig = await verifyMetaSignature(rawBody, signature, c.env.WA_APP_SECRET);
+  const validSig = await verifyMetaSignature(rawBody, signature, appSecret);
   if (!validSig) {
     return c.json({ error: "Firma webhook non valida" }, 401);
   }
@@ -1216,7 +2286,9 @@ app.post("/api/webhooks/whatsapp", async (c) => {
       // Trova il prossimo appuntamento con promemoria inviato per questo numero
       const appt = await c.env.DB.prepare(
         `SELECT a.id, a.studio_id, a.manage_token, a.starts_at,
-                c.full_name AS client_name, s.name AS studio_name, s.owner_alert_whatsapp
+                c.full_name AS client_name, s.name AS studio_name, s.owner_alert_whatsapp,
+                s.address AS studio_address, s.address_notes AS studio_address_notes,
+                s.booking_rules_json
          FROM appointments a
          JOIN clients c ON c.id = a.client_id AND c.studio_id = a.studio_id
          JOIN studios s ON s.id = a.studio_id
@@ -1233,6 +2305,9 @@ app.post("/api/webhooks/whatsapp", async (c) => {
           client_name: string;
           studio_name: string;
           owner_alert_whatsapp: string | null;
+          studio_address: string | null;
+          studio_address_notes: string | null;
+          booking_rules_json: string | null;
         }>();
 
       if (!appt) continue;
@@ -1243,10 +2318,13 @@ app.post("/api/webhooks/whatsapp", async (c) => {
         )
           .bind(new Date().toISOString(), appt.id, appt.studio_id)
           .run();
+        const addressBlock = appt.studio_address
+          ? `\n\n📍 Indirizzo: ${appt.studio_address}${appt.studio_address_notes ? `\nℹ️ Indicazioni: ${appt.studio_address_notes}` : ""}`
+          : "";
         await sendFreeformWhatsAppText(
           c.env,
           phoneE164,
-          `Perfetto ${appt.client_name}, appuntamento confermato da ${appt.studio_name}! Ti aspettiamo 😊`
+          `Perfetto ${appt.client_name}, appuntamento confermato da ${appt.studio_name}! Ti aspettiamo 😊${addressBlock}`
         );
       } else if (buttonText.includes("spost")) {
         await sendFreeformWhatsAppText(
@@ -1255,6 +2333,34 @@ app.post("/api/webhooks/whatsapp", async (c) => {
           `Nessun problema ${appt.client_name}! Scegli un nuovo orario libero qui (senza scaricare nulla): ${baseUrl}/m/${appt.manage_token}`
         );
       } else if (buttonText.includes("disdic") || buttonText.includes("annull")) {
+        let cancelNoticeHours = 24;
+        try {
+          if (appt.booking_rules_json) {
+            const parsed = JSON.parse(appt.booking_rules_json) as Record<string, unknown>;
+            if (parsed.cancel_notice_hours != null) {
+              cancelNoticeHours = Number(parsed.cancel_notice_hours);
+            }
+          }
+        } catch {
+          cancelNoticeHours = 24;
+        }
+        if (
+          cancelNoticeHours > 0 &&
+          new Date(appt.starts_at).getTime() - Date.now() < cancelNoticeHours * 3600_000
+        ) {
+          await sendFreeformWhatsAppText(
+            c.env,
+            phoneE164,
+            `Mancano meno di ${cancelNoticeHours} ore all'appuntamento, quindi non è più possibile disdire in automatico. Contatta direttamente ${appt.studio_name}!`
+          );
+          await notifyStudioOwner(c.env, appt.studio_id, {
+            title: `Tentativo disdetta tardiva (<${cancelNoticeHours}h)`,
+            body: `${appt.client_name} ha provato a disdire su WhatsApp a meno di ${cancelNoticeHours}h dall'appuntamento.`,
+            url: "/calendar",
+            ownerWhatsapp: appt.owner_alert_whatsapp,
+          });
+          continue;
+        }
         await c.env.DB.prepare(
           "UPDATE appointments SET status = 'cancelled_early' WHERE id = ? AND studio_id = ?"
         )
@@ -1432,6 +2538,51 @@ app.post("/api/inbox/:id/reply", requireAuth, async (c) => {
   return c.json({ ok: true, ai_paused_until: pauseUntilIso });
 });
 
+app.delete("/api/inbox/simulator", requireAuth, async (c) => {
+  const studioId = c.get("studioId");
+  const { results: simConvs } = await c.env.DB.prepare(
+    "SELECT id FROM conversations WHERE studio_id = ? AND channel = 'web_sim'"
+  )
+    .bind(studioId)
+    .all<{ id: string }>();
+
+  for (const conv of simConvs) {
+    await c.env.DB.prepare("DELETE FROM messages WHERE conversation_id = ?")
+      .bind(conv.id)
+      .run();
+  }
+  await c.env.DB.prepare(
+    "DELETE FROM conversations WHERE studio_id = ? AND channel = 'web_sim'"
+  )
+    .bind(studioId)
+    .run();
+
+  return c.json({ ok: true, deletedCount: simConvs.length });
+});
+
+app.delete("/api/inbox/:id", requireAuth, async (c) => {
+  const studioId = c.get("studioId");
+  const convId = c.req.param("id");
+  const existing = await c.env.DB.prepare(
+    "SELECT id FROM conversations WHERE id = ? AND studio_id = ? LIMIT 1"
+  )
+    .bind(convId, studioId)
+    .first<{ id: string }>();
+
+  if (!existing) {
+    return c.json({ error: "Conversazione non trovata" }, 404);
+  }
+
+  await c.env.DB.prepare("DELETE FROM messages WHERE conversation_id = ?")
+    .bind(convId)
+    .run();
+  await c.env.DB.prepare("DELETE FROM conversations WHERE id = ? AND studio_id = ?")
+    .bind(convId, studioId)
+    .run();
+
+  return c.json({ ok: true, deletedId: convId });
+});
+
 app.post("/api/inbox/simulate", requireAuth, async (c) => {
   const studioId = c.get("studioId");
   const body = await c.req.json<{ message: string; externalUserId?: string }>();
@@ -1463,28 +2614,35 @@ app.post("/api/inbox/simulate", requireAuth, async (c) => {
 // ============================================================================
 app.get("/api/webhooks/instagram", (c) => {
   const mode = c.req.query("hub.mode");
-  const token = c.req.query("hub.verify_token");
+  const token = c.req.query("hub.verify_token") || "";
   const challenge = c.req.query("hub.challenge") || "";
-  const expectedToken = c.env.IG_VERIFY_TOKEN || c.env.WA_VERIFY_TOKEN;
+  const expectedToken = (c.env.IG_VERIFY_TOKEN || c.env.WA_VERIFY_TOKEN || "").trim();
+  if (!expectedToken) {
+    return c.json({ error: "Service Unavailable" }, 503);
+  }
 
-  if (mode === "subscribe" && expectedToken && token === expectedToken) {
+  if (mode === "subscribe" && challenge && constantTimeStringEqual(token, expectedToken)) {
     return c.text(challenge, 200);
   }
   return c.json({ error: "Forbidden" }, 403);
 });
 
 app.post("/api/webhooks/instagram", async (c) => {
+  const appSecret = (c.env.IG_APP_SECRET || c.env.WA_APP_SECRET || "").trim();
+  if (!appSecret) {
+    return c.json({ error: "Webhook Instagram non configurato" }, 503);
+  }
   const rawBody = await c.req.text();
-  const appSecret = c.env.IG_APP_SECRET || c.env.WA_APP_SECRET;
-  if (appSecret) {
-    const valid = await verifyMetaSignature(
-      rawBody,
-      c.req.header("x-hub-signature-256"),
-      appSecret
-    );
-    if (!valid) {
-      return c.json({ error: "Invalid Meta signature" }, 401);
-    }
+  if (rawBody.length > 262_144) {
+    return c.json({ error: "Payload troppo esteso" }, 413);
+  }
+  const valid = await verifyMetaSignature(
+    rawBody,
+    c.req.header("x-hub-signature-256"),
+    appSecret
+  );
+  if (!valid) {
+    return c.json({ error: "Invalid Meta signature" }, 401);
   }
 
   let payload: {
@@ -1570,15 +2728,362 @@ app.post("/api/webhooks/instagram", async (c) => {
   return c.json({ ok: true });
 });
 
+const INVITE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+interface InviteCodeRow {
+  code: string;
+  note: string | null;
+  max_uses: number;
+  used_count: number;
+  active: number;
+  expires_at: string | null;
+  created_at: string;
+}
+
+type InviteCodeStatus = "valid" | "disabled" | "exhausted" | "expired";
+
+function generateRandomInviteCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  let part1 = "";
+  let part2 = "";
+  for (let i = 0; i < 4; i++) {
+    part1 += INVITE_CODE_ALPHABET[bytes[i] % INVITE_CODE_ALPHABET.length];
+    part2 += INVITE_CODE_ALPHABET[bytes[i + 4] % INVITE_CODE_ALPHABET.length];
+  }
+  return `AB-${part1}-${part2}`;
+}
+
+function computeInviteStatus(row: InviteCodeRow, nowIso: string): InviteCodeStatus {
+  if (row.active !== 1) return "disabled";
+  if (row.expires_at && row.expires_at <= nowIso) return "expired";
+  if (row.used_count >= row.max_uses) return "exhausted";
+  return "valid";
+}
+
+async function createUniqueInviteCode(
+  db: D1Database,
+  opts: { note: string | null; maxUses: number; expiresAt: string | null }
+): Promise<InviteCodeRow> {
+  const nowIso = new Date().toISOString();
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const code = generateRandomInviteCode();
+    try {
+      await db
+        .prepare(
+          `INSERT INTO invite_codes (code, note, max_uses, used_count, active, expires_at, created_at)
+           VALUES (?, ?, ?, 0, 1, ?, ?)`
+        )
+        .bind(code, opts.note, opts.maxUses, opts.expiresAt, nowIso)
+        .run();
+
+      const created = await db
+        .prepare(
+          "SELECT code, note, max_uses, used_count, active, expires_at, created_at FROM invite_codes WHERE code = ? LIMIT 1"
+        )
+        .bind(code)
+        .first<InviteCodeRow>();
+      if (created) return created;
+      return {
+        code,
+        note: opts.note,
+        max_uses: opts.maxUses,
+        used_count: 0,
+        active: 1,
+        expires_at: opts.expiresAt,
+        created_at: nowIso,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/unique|primary key|constraint/i.test(msg)) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error("Impossibile generare un codice invito univoco");
+}
+
 // ============================================================================
-// MANUAL CRON TRIGGER (Protetto da CRON_SECRET per test/staging)
+// PLATFORM ADMIN (/api/admin/* — Autenticazione separata via PLATFORM_ADMIN_SECRET)
+// ============================================================================
+app.get("/api/admin/session", async (c) => {
+  const secret = (c.env.PLATFORM_ADMIN_SECRET || "").trim();
+  if (!secret) {
+    return c.json({ authenticated: false, configured: false }, 503);
+  }
+  const token = getAdminSessionToken(c);
+  const valid = await verifyAdminSessionToken(token, secret);
+  if (!valid) {
+    return c.json({ authenticated: false, configured: true }, 401);
+  }
+  return c.json({ authenticated: true, configured: true });
+});
+
+app.post("/api/admin/login", async (c) => {
+  const configuredSecret = (c.env.PLATFORM_ADMIN_SECRET || "").trim();
+  if (!configuredSecret) {
+    return c.json(
+      { error: "Accesso amministratore non configurato (imposta PLATFORM_ADMIN_SECRET)" },
+      503
+    );
+  }
+  const rawIp = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for");
+  const ipKey = await buildRateLimitClientKey(rawIp);
+  const adminLimit = await checkRateLimit(c.env.DB, {
+    bucket: "admin_login",
+    identifier: ipKey,
+    maxRequests: 5,
+    windowSeconds: 900,
+  });
+  if (!adminLimit.allowed) {
+    c.header("Retry-After", String(adminLimit.retryAfterSec));
+    return c.json({ error: "Troppi tentativi amministratore. Riprova più tardi." }, 429);
+  }
+
+  const body = await c.req.json<{ secret?: string }>().catch(() => ({ secret: "" }));
+  const provided = (body.secret || "").trim();
+  if (!provided || !constantTimeStringEqual(provided, configuredSecret)) {
+    await logSecurityEvent(c.env.DB, {
+      eventType: "admin_login_failed",
+      ipAddress: rawIp,
+    });
+    return c.json({ error: "Chiave amministratore non valida" }, 401);
+  }
+  await logSecurityEvent(c.env.DB, {
+    eventType: "admin_login_success",
+    ipAddress: rawIp,
+  });
+  const token = await createAdminSessionToken(configuredSecret);
+  setAdminSessionCookie(c, token);
+  return c.json({ ok: true });
+});
+
+app.post("/api/admin/logout", (c) => {
+  clearAdminSessionCookie(c);
+  return c.json({ ok: true });
+});
+
+app.get("/api/admin/invites", requirePlatformAdmin, async (c) => {
+  const nowIso = new Date().toISOString();
+  const { results } = await c.env.DB.prepare(
+    `SELECT code, note, max_uses, used_count, active, expires_at, created_at
+     FROM invite_codes
+     ORDER BY created_at DESC`
+  ).all<InviteCodeRow>();
+
+  const invites = (results || []).map((row) => ({
+    ...row,
+    status: computeInviteStatus(row, nowIso),
+  }));
+  return c.json({ invites });
+});
+
+app.post("/api/admin/invites", requirePlatformAdmin, async (c) => {
+  const body = await c.req.json<{
+    note?: string;
+    maxUses?: number;
+    expiresAt?: string | null;
+  }>();
+
+  const rawMaxUses = body.maxUses === undefined ? 1 : Number(body.maxUses);
+  if (!Number.isInteger(rawMaxUses) || rawMaxUses < 1 || rawMaxUses > 1000) {
+    return c.json({ error: "Il numero massimo di usi deve essere un intero tra 1 e 1000" }, 400);
+  }
+
+  let expiresAt: string | null = null;
+  const rawExpires = typeof body.expiresAt === "string" ? body.expiresAt.trim() : "";
+  if (rawExpires) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(rawExpires)) {
+      expiresAt = `${rawExpires}T23:59:59.000Z`;
+    } else if (!Number.isNaN(Date.parse(rawExpires))) {
+      expiresAt = new Date(rawExpires).toISOString();
+    } else {
+      return c.json({ error: "Data di scadenza non valida" }, 400);
+    }
+  }
+
+  const note = (body.note || "").trim().slice(0, 160) || null;
+  const created = await createUniqueInviteCode(c.env.DB, {
+    note,
+    maxUses: rawMaxUses,
+    expiresAt,
+  });
+
+  return c.json(
+    {
+      invite: {
+        ...created,
+        status: computeInviteStatus(created, new Date().toISOString()),
+      },
+    },
+    201
+  );
+});
+
+app.patch("/api/admin/invites/:code", requirePlatformAdmin, async (c) => {
+  const code = decodeURIComponent(c.req.param("code")).trim().toUpperCase();
+  const body = await c.req.json<{ active?: boolean }>();
+  if (typeof body.active !== "boolean") {
+    return c.json({ error: "Specifica active (boolean)" }, 400);
+  }
+
+  const existing = await c.env.DB.prepare(
+    "SELECT code FROM invite_codes WHERE code = ? LIMIT 1"
+  )
+    .bind(code)
+    .first<{ code: string }>();
+  if (!existing) {
+    return c.json({ error: "Codice invito non trovato" }, 404);
+  }
+
+  await c.env.DB.prepare("UPDATE invite_codes SET active = ? WHERE code = ?")
+    .bind(body.active ? 1 : 0, code)
+    .run();
+
+  const updated = await c.env.DB.prepare(
+    "SELECT code, note, max_uses, used_count, active, expires_at, created_at FROM invite_codes WHERE code = ? LIMIT 1"
+  )
+    .bind(code)
+    .first<InviteCodeRow>();
+
+  if (!updated) {
+    return c.json({ error: "Codice invito non trovato" }, 404);
+  }
+
+  return c.json({
+    invite: {
+      ...updated,
+      status: computeInviteStatus(updated, new Date().toISOString()),
+    },
+  });
+});
+
+app.get("/api/admin/waitlist", requirePlatformAdmin, async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, email, studio_name, category, instagram_handle, whatsapp_phone, notes, status, created_at
+     FROM waitlist_leads
+     ORDER BY created_at DESC`
+  ).all();
+
+  return c.json({ leads: results || [] });
+});
+
+app.post("/api/admin/waitlist/:id/approve", requirePlatformAdmin, async (c) => {
+  const leadId = c.req.param("id");
+  const lead = await c.env.DB.prepare(
+    "SELECT id, email, studio_name, status FROM waitlist_leads WHERE id = ? LIMIT 1"
+  )
+    .bind(leadId)
+    .first<{ id: string; email: string; studio_name: string; status: string }>();
+
+  if (!lead) {
+    return c.json({ error: "Richiesta lista d'attesa non trovata" }, 404);
+  }
+
+  const note = `Waitlist: ${lead.studio_name} (${lead.email})`.slice(0, 160);
+  const created = await createUniqueInviteCode(c.env.DB, {
+    note,
+    maxUses: 1,
+    expiresAt: null,
+  });
+
+  await c.env.DB.prepare("UPDATE waitlist_leads SET status = 'invited' WHERE id = ?")
+    .bind(leadId)
+    .run();
+
+  return c.json(
+    {
+      invite: {
+        ...created,
+        status: computeInviteStatus(created, new Date().toISOString()),
+      },
+      leadId,
+      status: "invited",
+    },
+    201
+  );
+});
+
+app.patch("/api/admin/waitlist/:id", requirePlatformAdmin, async (c) => {
+  const leadId = c.req.param("id");
+  const body = await c.req.json<{ status?: string }>();
+  if (!body.status || !["pending", "invited", "archived"].includes(body.status)) {
+    return c.json({ error: "Stato non valido (pending, invited, archived)" }, 400);
+  }
+
+  const existing = await c.env.DB.prepare(
+    "SELECT id FROM waitlist_leads WHERE id = ? LIMIT 1"
+  )
+    .bind(leadId)
+    .first<{ id: string }>();
+  if (!existing) {
+    return c.json({ error: "Richiesta lista d'attesa non trovata" }, 404);
+  }
+
+  await c.env.DB.prepare("UPDATE waitlist_leads SET status = ? WHERE id = ?")
+    .bind(body.status, leadId)
+    .run();
+
+  return c.json({ ok: true, id: leadId, status: body.status });
+});
+
+app.get("/api/admin/studios", requirePlatformAdmin, async (c) => {
+  const periodYm = currentPeriodYm();
+  const { results } = await c.env.DB.prepare(
+    `SELECT
+       s.id,
+       s.name,
+       s.slug,
+       s.category,
+       s.plan_tier,
+       s.monthly_wa_reminder_cap,
+       s.invite_code_used,
+       s.created_at,
+       u.email AS owner_email,
+       COALESCE(ul.wa_utility_sent, 0) AS wa_utility_sent,
+       COALESCE(ul.ai_turns_count, 0) AS ai_turns_count
+     FROM studios s
+     JOIN users u ON u.id = s.owner_user_id
+     LEFT JOIN usage_ledger ul ON ul.studio_id = s.id AND ul.period_ym = ?
+     ORDER BY s.created_at DESC`
+  )
+    .bind(periodYm)
+    .all();
+
+  return c.json({
+    studios: results || [],
+    registrationMode: getRegistrationMode(c.env),
+    hasMasterInviteCode: Boolean((c.env.BETA_INVITE_CODE || "").trim()),
+    periodYm,
+  });
+});
+
+// ============================================================================
+// MANUAL CRON TRIGGERS (Protetti da CRON_SECRET per test/staging)
 // ============================================================================
 app.post("/api/cron/reminders", async (c) => {
-  const secret = c.req.header("x-cron-secret");
-  if (c.env.CRON_SECRET && secret !== c.env.CRON_SECRET) {
+  const expectedSecret = (c.env.CRON_SECRET || "").trim();
+  if (!expectedSecret) {
+    return c.json({ error: "Cron endpoint non configurato" }, 503);
+  }
+  const secret = c.req.header("x-cron-secret") || "";
+  if (!constantTimeStringEqual(secret, expectedSecret)) {
     return c.json({ error: "Unauthorized" }, 401);
   }
   const summary = await runHourlyReminders(c.env);
+  return c.json({ ok: true, summary });
+});
+
+app.post("/api/cron/retention", async (c) => {
+  const expectedSecret = (c.env.CRON_SECRET || "").trim();
+  if (!expectedSecret) {
+    return c.json({ error: "Cron endpoint non configurato" }, 503);
+  }
+  const secret = c.req.header("x-cron-secret") || "";
+  if (!constantTimeStringEqual(secret, expectedSecret)) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  const summary = await runGdprRetentionCleanup(c.env);
   return c.json({ ok: true, summary });
 });
 
@@ -1587,6 +3092,8 @@ export { app };
 export default {
   fetch: app.fetch,
   async scheduled(_controller: ScheduledController, env: AppBindings, ctx: ExecutionContext) {
-    ctx.waitUntil(runHourlyReminders(env));
+    ctx.waitUntil(
+      Promise.all([runHourlyReminders(env), runGdprRetentionCleanup(env)])
+    );
   },
 } satisfies ExportedHandler<AppBindings>;

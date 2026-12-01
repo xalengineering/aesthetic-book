@@ -9,6 +9,16 @@ import type {
   TechnicalProfile,
 } from "../../shared/types";
 import { DEFAULT_BOOKING_RULES, DEFAULT_OPENING_HOURS } from "../../shared/types";
+import { escapeSqlLike } from "../security";
+
+export class StudioValidationError extends Error {
+  readonly statusCode: 400 | 409;
+  constructor(message: string, statusCode: 400 | 409 = 400) {
+    super(message);
+    this.name = "StudioValidationError";
+    this.statusCode = statusCode;
+  }
+}
 
 function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
@@ -51,6 +61,8 @@ export function mapStudioRow(row: Record<string, unknown>): Studio {
     },
     owner_alert_whatsapp: (row.owner_alert_whatsapp as string) || null,
     ig_account_id: (row.ig_account_id as string) || null,
+    address: (row.address as string) || null,
+    address_notes: (row.address_notes as string) || null,
     plan_tier: (row.plan_tier as Studio["plan_tier"]) || "pilot",
     monthly_wa_reminder_cap: Number(row.monthly_wa_reminder_cap ?? 100),
     created_at: String(row.created_at),
@@ -79,29 +91,93 @@ export function withStudioScope(db: D1Database, studioId: string) {
       booking_rules?: BookingRules;
       owner_alert_whatsapp?: string | null;
       ig_account_id?: string | null;
+      address?: string | null;
+      address_notes?: string | null;
     }): Promise<Studio | null> {
       const current = await this.getStudio();
       if (!current) return null;
+
+      const nextName = patch.name !== undefined ? String(patch.name).trim() : current.name;
+      if (!nextName || nextName.length > 120) {
+        throw new StudioValidationError("Il nome dello studio deve avere tra 1 e 120 caratteri");
+      }
+
+      const nextCategory =
+        patch.category !== undefined ? String(patch.category).trim() : current.category;
+      if (!["lash", "nail", "aesthetics"].includes(nextCategory)) {
+        throw new StudioValidationError("Categoria studio non valida");
+      }
+
+      const nextAssistant =
+        patch.assistant_name !== undefined
+          ? String(patch.assistant_name).trim()
+          : current.assistant_name;
+      if (!nextAssistant || nextAssistant.length > 40) {
+        throw new StudioValidationError("Il nome dell'assistente deve avere tra 1 e 40 caratteri");
+      }
+
+      let nextIgAccountId = current.ig_account_id ?? null;
+      if (patch.ig_account_id !== undefined) {
+        const trimmedIg = patch.ig_account_id ? String(patch.ig_account_id).trim() : "";
+        if (trimmedIg) {
+          if (trimmedIg.length > 64 || !/^[A-Za-z0-9._-]+$/.test(trimmedIg)) {
+            throw new StudioValidationError("ID account Instagram non valido");
+          }
+          const conflict = await db
+            .prepare("SELECT id FROM studios WHERE ig_account_id = ? AND id != ? LIMIT 1")
+            .bind(trimmedIg, studioId)
+            .first<{ id: string }>();
+          if (conflict) {
+            throw new StudioValidationError(
+              "Questo account Instagram è già collegato a un altro studio",
+              409
+            );
+          }
+          nextIgAccountId = trimmedIg;
+        } else {
+          nextIgAccountId = null;
+        }
+      }
+
+      const nextAddress =
+        patch.address !== undefined
+          ? patch.address
+            ? String(patch.address).trim().slice(0, 240)
+            : null
+          : (current.address ?? null);
+      const nextAddressNotes =
+        patch.address_notes !== undefined
+          ? patch.address_notes
+            ? String(patch.address_notes).trim().slice(0, 400)
+            : null
+          : (current.address_notes ?? null);
+
+      const openingHoursJson = JSON.stringify(patch.opening_hours ?? current.opening_hours);
+      const bookingRulesJson = JSON.stringify(patch.booking_rules ?? current.booking_rules);
+      if (openingHoursJson.length > 16_384 || bookingRulesJson.length > 16_384) {
+        throw new StudioValidationError("Configurazione orari o regole troppo estesa");
+      }
+
       await db
         .prepare(
           `UPDATE studios
            SET name = ?, category = ?, assistant_name = ?,
                opening_hours_json = ?, booking_rules_json = ?, owner_alert_whatsapp = ?,
-               ig_account_id = ?
+               ig_account_id = ?, address = ?, address_notes = ?
            WHERE id = ?`
         )
         .bind(
-          patch.name ?? current.name,
-          patch.category ?? current.category,
-          patch.assistant_name ?? current.assistant_name,
-          JSON.stringify(patch.opening_hours ?? current.opening_hours),
-          JSON.stringify(patch.booking_rules ?? current.booking_rules),
+          nextName,
+          nextCategory,
+          nextAssistant,
+          openingHoursJson,
+          bookingRulesJson,
           patch.owner_alert_whatsapp !== undefined
             ? normalizePhoneE164(patch.owner_alert_whatsapp)
             : current.owner_alert_whatsapp,
-          patch.ig_account_id !== undefined
-            ? (patch.ig_account_id ? patch.ig_account_id.trim() : null)
-            : (current.ig_account_id ?? null),
+          nextIgAccountId,
+          nextAddress,
+          nextAddressNotes,
           studioId
         )
         .run();
@@ -150,11 +226,12 @@ export function withStudioScope(db: D1Database, studioId: string) {
     },
 
     async listClients(search?: string): Promise<ClientRecord[]> {
-      const query = search
+      const trimmedSearch = search?.trim().slice(0, 100);
+      const query = trimmedSearch
         ? `SELECT c.*,
              (SELECT MAX(a.starts_at) FROM appointments a WHERE a.client_id = c.id AND a.studio_id = c.studio_id AND a.status = 'completed') AS last_appointment_at
            FROM clients c
-           WHERE c.studio_id = ? AND (c.full_name LIKE ? OR c.phone_e164 LIKE ? OR c.ig_username LIKE ?)
+           WHERE c.studio_id = ? AND (c.full_name LIKE ? ESCAPE '\\' OR c.phone_e164 LIKE ? ESCAPE '\\' OR c.ig_username LIKE ? ESCAPE '\\')
            ORDER BY c.full_name ASC`
         : `SELECT c.*,
              (SELECT MAX(a.starts_at) FROM appointments a WHERE a.client_id = c.id AND a.studio_id = c.studio_id AND a.status = 'completed') AS last_appointment_at
@@ -162,8 +239,9 @@ export function withStudioScope(db: D1Database, studioId: string) {
            WHERE c.studio_id = ?
            ORDER BY c.full_name ASC`;
 
-      const stmt = search
-        ? db.prepare(query).bind(studioId, `%${search}%`, `%${search}%`, `%${search}%`)
+      const likePattern = trimmedSearch ? `%${escapeSqlLike(trimmedSearch)}%` : "";
+      const stmt = trimmedSearch
+        ? db.prepare(query).bind(studioId, likePattern, likePattern, likePattern)
         : db.prepare(query).bind(studioId);
 
       const { results } = await stmt.all<Record<string, unknown>>();
@@ -182,14 +260,20 @@ export function withStudioScope(db: D1Database, studioId: string) {
           phone_e164: (r.phone_e164 as string) || null,
           ig_username: (r.ig_username as string) || null,
           notes: (r.notes as string) || null,
-          allergies: (r.allergies as string) || null,
+          allergies: null, // Data minimization: exclude Art. 9 sensitive text from list projections
+          has_allergies: Boolean(r.allergies),
           technical_profile: safeParseJson<TechnicalProfile>(
             r.technical_profile_json as string,
             {}
           ),
           gdpr_health_consent_at: (r.gdpr_health_consent_at as string) || null,
           photo_consent_at: (r.photo_consent_at as string) || null,
+          wa_reminder_consent_at: (r.wa_reminder_consent_at as string) || null,
+          wa_reminder_opt_out: Number(r.wa_reminder_opt_out ?? 0) === 1,
+          processing_restricted: Number(r.processing_restricted ?? 0) === 1,
+          retention_expires_at: (r.retention_expires_at as string) || null,
           no_show_count: Number(r.no_show_count ?? 0),
+          booking_blocked: Number(r.booking_blocked ?? 0) === 1,
           created_at: String(r.created_at),
           last_appointment_at: lastAt,
           recommended_refill_date: refillDate,
@@ -211,13 +295,19 @@ export function withStudioScope(db: D1Database, studioId: string) {
         ig_username: (r.ig_username as string) || null,
         notes: (r.notes as string) || null,
         allergies: (r.allergies as string) || null,
+        has_allergies: Boolean(r.allergies),
         technical_profile: safeParseJson<TechnicalProfile>(
           r.technical_profile_json as string,
           {}
         ),
         gdpr_health_consent_at: (r.gdpr_health_consent_at as string) || null,
         photo_consent_at: (r.photo_consent_at as string) || null,
+        wa_reminder_consent_at: (r.wa_reminder_consent_at as string) || null,
+        wa_reminder_opt_out: Number(r.wa_reminder_opt_out ?? 0) === 1,
+        processing_restricted: Number(r.processing_restricted ?? 0) === 1,
+        retention_expires_at: (r.retention_expires_at as string) || null,
         no_show_count: Number(r.no_show_count ?? 0),
+        booking_blocked: Number(r.booking_blocked ?? 0) === 1,
         created_at: String(r.created_at),
       };
     },

@@ -20,11 +20,18 @@ import SettingsPage from "./pages/SettingsPage";
 import InboxPage from "./pages/InboxPage";
 import PublicBookingPage from "./pages/PublicBookingPage";
 import ManageAppointmentPage from "./pages/ManageAppointmentPage";
+import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
+import AdminPage from "./pages/AdminPage";
 
 export default function App() {
   const location = useLocation();
+  const isAdminRoute =
+    location.pathname === "/admin" || location.pathname.startsWith("/admin/");
   const isPublicRoute =
-    location.pathname.startsWith("/b/") || location.pathname.startsWith("/m/");
+    location.pathname.startsWith("/b/") ||
+    location.pathname.startsWith("/m/") ||
+    location.pathname === "/privacy" ||
+    isAdminRoute;
 
   const [studio, setStudio] = useState<Studio | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(!isPublicRoute);
@@ -59,6 +66,9 @@ export default function App() {
       <Routes>
         <Route path="/b/:slug" element={<PublicBookingPage />} />
         <Route path="/m/:token" element={<ManageAppointmentPage />} />
+        <Route path="/privacy" element={<PrivacyPolicyPage />} />
+        <Route path="/admin" element={<AdminPage />} />
+        <Route path="/admin/*" element={<AdminPage />} />
       </Routes>
     );
   }
@@ -97,7 +107,7 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-stone-50 flex flex-col pb-20 sm:pb-0">
+    <div className="min-h-screen bg-stone-50 flex flex-col pb-20 sm:pb-0 overflow-x-clip">
       {/* Top Bar */}
       <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-3">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-2">
@@ -156,7 +166,7 @@ export default function App() {
       </nav>
 
       {/* Content */}
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-5">
+      <main className="flex-1 max-w-4xl w-full min-w-0 mx-auto px-4 py-5">
         <Routes>
           <Route path="/calendar" element={<CalendarPage studio={studio} />} />
           <Route path="/inbox" element={<InboxPage studio={studio} />} />
@@ -164,7 +174,13 @@ export default function App() {
           <Route path="/finance" element={<FinancePage />} />
           <Route
             path="/settings"
-            element={<SettingsPage studio={studio} onStudioUpdated={setStudio} />}
+            element={
+              <SettingsPage
+                studio={studio}
+                onStudioUpdated={setStudio}
+                onAccountDeleted={() => setStudio(null)}
+              />
+            }
           />
           <Route path="*" element={<Navigate to="/calendar" replace />} />
         </Routes>

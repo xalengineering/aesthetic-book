@@ -47,15 +47,16 @@ export async function reserveWhatsAppUtilityQuota(
 }
 
 /**
- * Hourly anti-no-show job: finds appointments starting in 22h..26h that have not
- * received a reminder yet, enforces the monthly studio cap, and dispatches WhatsApp UTILITY templates.
+ * Hourly anti-no-show job: finds appointments starting in 26h..30h that have not
+ * received a reminder yet (giving clients 2-6h margin before the 24h cancellation cutoff),
+ * enforces the monthly studio cap, and dispatches WhatsApp UTILITY templates.
  */
 export async function runHourlyReminders(
   env: AppBindings,
   now = new Date()
 ): Promise<ReminderRunSummary> {
-  const windowStart = new Date(now.getTime() + 22 * 3600_000).toISOString();
-  const windowEnd = new Date(now.getTime() + 26 * 3600_000).toISOString();
+  const windowStart = new Date(now.getTime() + 26 * 3600_000).toISOString();
+  const windowEnd = new Date(now.getTime() + 30 * 3600_000).toISOString();
 
   const { results } = await env.DB.prepare(
     `SELECT a.id AS appointment_id, a.studio_id, a.starts_at,
@@ -68,6 +69,8 @@ export async function runHourlyReminders(
      LEFT JOIN services sv ON sv.id = a.service_id AND sv.studio_id = a.studio_id
      WHERE a.status = 'booked'
        AND a.reminder_sent_at IS NULL
+       AND COALESCE(c.wa_reminder_opt_out, 0) = 0
+       AND COALESCE(c.processing_restricted, 0) = 0
        AND a.starts_at >= ?
        AND a.starts_at <= ?
      ORDER BY a.starts_at ASC

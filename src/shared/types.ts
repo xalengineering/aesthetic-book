@@ -1,5 +1,28 @@
 export type StudioCategory = "lash" | "nail" | "aesthetics";
 
+export const PRIVACY_POLICY_VERSION = "2.0";
+export const PRIVACY_POLICY_UPDATED_AT = "2026-11-26";
+
+export type ConsentPurpose =
+  | "booking_privacy_ack"
+  | "wa_reminders"
+  | "health_data_art9"
+  | "technical_photos"
+  | "account_privacy_ack"
+  | "processing_restriction";
+
+export interface ConsentRecord {
+  id: string;
+  studio_id: string;
+  subject_type: "client" | "studio_user";
+  subject_id: string;
+  purpose: ConsentPurpose;
+  granted: boolean;
+  policy_version: string;
+  mechanism: string;
+  created_at: string;
+}
+
 export type AppointmentStatus =
   | "booked"
   | "reminder_sent"
@@ -14,9 +37,23 @@ export type AppointmentSource = "manual" | "ig_ai" | "web_link";
 /** Map day-of-week ("0" = Domenica ... "6" = Sabato) to list of [startHHMM, endHHMM] */
 export type OpeningHours = Record<string, [string, string][]>;
 
+export interface StudioClosureEntry {
+  start_date: string; // YYYY-MM-DD
+  end_date: string; // YYYY-MM-DD
+  period: "full" | "morning" | "afternoon";
+  label?: string;
+}
+
 export interface BookingRules {
   pause_minutes: number;
   last_booking_time?: string | null; // es. "18:00" — ultimo orario di inizio prenotabile
+  min_advance_hours?: number; // default 48 — ore minime di preavviso per prenotare
+  max_advance_days?: number; // default 30 — prenotabile fino a N giorni in anticipo
+  close_italian_holidays?: boolean; // default true — chiude nei giorni festivi italiani
+  closed_dates?: string[]; // date extra di chiusura/ferie formato YYYY-MM-DD
+  closures?: StudioClosureEntry[]; // chiusure multi-giorno e mezze giornate
+  cancel_notice_hours?: number; // default 24 — ore minime di preavviso per disdetta online
+  max_no_shows_before_block?: number; // default 3 — blocco prenotazioni dopo N buche (0 = off)
   require_deposit: boolean;
   deposit_amount_eur: number;
   differentiate_refill_pricing: boolean;
@@ -36,6 +73,8 @@ export interface Studio {
   booking_rules: BookingRules;
   owner_alert_whatsapp: string | null;
   ig_account_id?: string | null;
+  address?: string | null;
+  address_notes?: string | null;
   plan_tier: "pilot" | "solo_1590" | "studio_2990";
   monthly_wa_reminder_cap: number;
   created_at: string;
@@ -115,7 +154,13 @@ export interface ClientRecord {
   technical_profile: TechnicalProfile;
   gdpr_health_consent_at: string | null;
   photo_consent_at: string | null;
+  wa_reminder_consent_at?: string | null;
+  wa_reminder_opt_out?: boolean;
+  processing_restricted?: boolean;
+  retention_expires_at?: string | null;
+  has_allergies?: boolean;
   no_show_count: number;
+  booking_blocked?: boolean;
   created_at: string;
   last_appointment_at?: string | null;
   recommended_refill_date?: string | null;
@@ -182,6 +227,13 @@ export const DEFAULT_OPENING_HOURS: OpeningHours = {
 export const DEFAULT_BOOKING_RULES: BookingRules = {
   pause_minutes: 15,
   last_booking_time: null,
+  min_advance_hours: 48,
+  max_advance_days: 30,
+  close_italian_holidays: true,
+  closed_dates: [],
+  closures: [],
+  cancel_notice_hours: 24,
+  max_no_shows_before_block: 3,
   require_deposit: false,
   deposit_amount_eur: 0,
   differentiate_refill_pricing: false,

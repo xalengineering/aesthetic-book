@@ -54,6 +54,12 @@ function createInMemoryAgentDb(studio: Studio) {
         bind(...args: unknown[]) {
           return {
             async first<T = Record<string, unknown>>() {
+              if (sql.includes("COUNT(*)") && sql.includes("FROM messages") && sql.includes("sender = 'ai'")) {
+                const cnt = messages.filter(
+                  (m) => m.conversation_id === args[0] && m.sender === "ai"
+                ).length;
+                return { cnt } as T;
+              }
               if (sql.includes("FROM messages m") && sql.includes("external_message_id")) {
                 const msg = messages.find((m) => m.external_message_id === args[1]);
                 return (msg ? { conversation_id: msg.conversation_id } : null) as T | null;
@@ -205,9 +211,22 @@ describe("Agente AI Nina & Instagram Messaging (Milestone 2)", () => {
     expect(result.escalated).toBe(false);
     expect(result.usedFallback).toBe(true);
     expect(result.replied).toBe(true);
-    expect(result.replyText).toContain("Nina");
+    expect(result.replyText).toContain("Ciao! Sono Nina, l'assistente digitale di Lashesmakerkia_sassuolo.");
     expect(result.replyText).toContain("€50");
     expect(result.replyText).toContain("/b/lashesmakerkia-sassuolo");
+
+    const secondResult = await handleIncomingStudioMessage({
+      env,
+      studio: TEST_STUDIO,
+      channel: "web_sim",
+      externalUserId: "sim-user-2",
+      messageText: "Avete posto libero domani?",
+    });
+
+    expect(secondResult.replied).toBe(true);
+    expect(secondResult.usedFallback).toBe(true);
+    expect(secondResult.replyText).not.toContain("Ciao! Sono Nina");
+    expect(secondResult.replyText).toContain("/b/lashesmakerkia-sassuolo");
   });
 
   it("applica correttamente la finestra di 24h Meta Instagram", () => {
@@ -272,5 +291,70 @@ describe("Agente AI Nina & Instagram Messaging (Milestone 2)", () => {
       env
     );
     expect(goodPost.status).toBe(200);
+  });
+
+  it("rivela l'indirizzo dello studio su /api/public/manage/:token solo dopo conferma", async () => {
+    let currentStatus = "booked";
+    const db = {
+      prepare() {
+        return {
+          bind() {
+            return {
+              async first<T = Record<string, unknown>>() {
+                return {
+                  id: "appt-1",
+                  studio_id: "studio-1",
+                  client_id: "client-1",
+                  service_id: "srv-1",
+                  starts_at: "2026-12-01T10:00:00.000Z",
+                  ends_at: "2026-12-01T11:15:00.000Z",
+                  status: currentStatus,
+                  manage_token: "tok-123",
+                  client_name: "Giulia",
+                  studio_name: "Lashesmakerkia_sassuolo",
+                  studio_slug: "lashesmakerkia-sassuolo",
+                  timezone: "Europe/Rome",
+                  opening_hours_json: "{}",
+                  booking_rules_json: "{}",
+                  studio_address: "Via Emilia 12, Sassuolo (MO)",
+                  studio_address_notes: "Scala B, citofono Rossi",
+                  service_name: "Laminazione Ciglia",
+                  duration_minutes: 75,
+                } as T;
+              },
+            };
+          },
+        };
+      },
+    } as unknown as D1Database;
+
+    const env = { DB: db } as AppBindings;
+
+    const beforeConfirm = await app.request("http://localhost/api/public/manage/tok-123", {}, env);
+    expect(beforeConfirm.status).toBe(200);
+    const beforeJson = (await beforeConfirm.json()) as {
+      appointment: {
+        studio_address: string | null;
+        studio_address_notes: string | null;
+        has_studio_address: boolean;
+      };
+    };
+    expect(beforeJson.appointment.studio_address).toBeNull();
+    expect(beforeJson.appointment.studio_address_notes).toBeNull();
+    expect(beforeJson.appointment.has_studio_address).toBe(true);
+
+    currentStatus = "confirmed";
+    const afterConfirm = await app.request("http://localhost/api/public/manage/tok-123", {}, env);
+    expect(afterConfirm.status).toBe(200);
+    const afterJson = (await afterConfirm.json()) as {
+      appointment: {
+        studio_address: string | null;
+        studio_address_notes: string | null;
+        has_studio_address: boolean;
+      };
+    };
+    expect(afterJson.appointment.studio_address).toBe("Via Emilia 12, Sassuolo (MO)");
+    expect(afterJson.appointment.studio_address_notes).toBe("Scala B, citofono Rossi");
+    expect(afterJson.appointment.has_studio_address).toBe(true);
   });
 });

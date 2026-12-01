@@ -18,6 +18,10 @@ export interface AppBindings {
   IG_APP_SECRET?: string;
   IG_VERIFY_TOKEN?: string;
   IG_ACCESS_TOKEN?: string;
+  REGISTRATION_MODE?: string;
+  BETA_INVITE_CODE?: string;
+  PLATFORM_ADMIN_SECRET?: string;
+  MAX_MONTHLY_AI_TURNS?: string;
 }
 
 export interface AppVariables {

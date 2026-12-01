@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Copy,
   Check,
+  MessageCircle,
   Sparkles,
 } from "lucide-react";
 import { apiFetch, formatEuro, formatTimeIt } from "../lib/api";
@@ -26,6 +27,24 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   no_show: { label: "Buca ❌", cls: "bg-red-100 text-red-800" },
   rescheduled: { label: "Spostato", cls: "bg-purple-100 text-purple-800" },
 };
+
+function buildWhatsAppReminderUrl(appt: AppointmentRecord, studioName: string): string | null {
+  if (!appt.client_phone) return null;
+  const digits = appt.client_phone.replace(/\D/g, "");
+  if (digits.length < 6) return null;
+  const d = new Date(appt.starts_at);
+  const dateStr = new Intl.DateTimeFormat("it-IT", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(d);
+  const timeStr = formatTimeIt(appt.starts_at);
+  const manageUrl = `${window.location.origin}/m/${appt.manage_token}`;
+  const msg = `Ciao ${appt.client_name}! Ti ricordo il tuo appuntamento da ${studioName} per ${
+    appt.service_name || "il tuo trattamento"
+  } il ${dateStr} alle ${timeStr}. Conferma la tua presenza (e vedi l'indirizzo dello studio) o sposta l'orario da qui: ${manageUrl}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`;
+}
 
 function toDateInput(d: Date): string {
   const y = d.getFullYear();
@@ -312,6 +331,26 @@ export default function CalendarPage({ studio }: Props) {
                       Segna Buca
                     </button>
                   )}
+                  {(() => {
+                    const isActive =
+                      appt.status !== "cancelled_early" &&
+                      appt.status !== "completed" &&
+                      appt.status !== "no_show";
+                    const waUrl = isActive ? buildWhatsAppReminderUrl(appt, studio.name) : null;
+                    if (!waUrl) return null;
+                    return (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
+                        title="Apri WhatsApp con messaggio e link di conferma già pronti"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        Invia WhatsApp
+                      </a>
+                    );
+                  })()}
                   <button
                     onClick={() => copyManageLink(appt)}
                     className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-600 bg-stone-100 hover:bg-stone-200"
