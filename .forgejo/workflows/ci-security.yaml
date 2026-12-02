@@ -14,6 +14,8 @@ jobs:
     runs-on: codeberg-small
     container:
       image: node:22
+    env:
+      CF_SEND_TELEMETRY: "false"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,6 +31,9 @@ jobs:
 
       - name: Build Worker & PWA
         run: npm run build
+
+      - name: Validate Cloudflare build output (dry-run)
+        run: npx cf deploy --prebuilt --mode production --dry-run
 
       - name: Security audit (high/critical)
         run: npm audit --audit-level=high
