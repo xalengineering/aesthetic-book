@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+set -eu
+
+if git diff --cached --name-only | grep -Eq '^(package\.json|package-lock\.json)$'; then
+  echo "[pre-commit] Checking dependencies for high/critical vulnerabilities..."
+  npm audit --audit-level=high
+fi

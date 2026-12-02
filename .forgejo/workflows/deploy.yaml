@@ -1,0 +1,63 @@
+name: Deploy to Cloudflare
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "memory/**"
+      - ".agents/**"
+      - "*.md"
+  workflow_dispatch:
+    inputs:
+      run_migrations:
+        description: "Apply pending D1 remote migrations before deploying"
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: codeberg-small
+    container:
+      image: node:22
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Cloudflare secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ERROR: Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID." >&2
+            echo "Configure both in Codeberg: Settings -> Actions -> Secrets." >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run Vitest suite
+        run: npm test
+
+      - name: Security audit (high/critical)
+        run: npm audit --audit-level=high
+
+      - name: Build Worker & PWA
+        run: npm run build
+
+      - name: Apply D1 remote migrations
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_migrations == true }}
+        run: npx cf d1 migrations apply a4d30e82-1cb3-4450-a5c0-f64e316ef8f7
+
+      - name: Deploy Worker to Cloudflare
+        run: npx cf deploy --prebuilt

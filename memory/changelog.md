@@ -4,6 +4,16 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-12-02 — Setup Forgejo Actions CI/CD, Deploy Cloudflare, Renovate & Audit Hooks
+
+- **Aggiunta configurazione CI/CD e sicurezza per Codeberg (`xalengineering/aesthetic-book`):**
+  - [`.forgejo/workflows/ci-security.yaml`](../.forgejo/workflows/ci-security.yaml): esegue `npm ci`, `npm run typecheck`, `npm test`, `npm run build` e `npm audit --audit-level=high` su `push` (`main`), `pull_request`, schedulazione settimanale (lunedì 07:00 UTC) e `workflow_dispatch`.
+  - [`.forgejo/workflows/deploy.yaml`](../.forgejo/workflows/deploy.yaml): esegue verifica segreti, `typecheck`, `test`, `npm audit --audit-level=high`, `build`, eventuale `cf d1 migrations apply` su `workflow_dispatch` (`run_migrations`) e deploy `npx cf deploy --prebuilt` su `push` in `main` (ignorando `docs/**`, `memory/**`, `.agents/**`, `*.md`).
+  - [`.forgejo/workflows/renovate.yaml`](../.forgejo/workflows/renovate.yaml) + [`renovate.json`](../renovate.json): alternativa a Dependabot su Forgejo (`RENOVATE_PLATFORM: forgejo`, schedulazione lunedì e giovedì 04:00 UTC) con PR di aggiornamento dipendenze e alert di sicurezza (`vulnerabilityAlerts`).
+- **Fix vulnerabilità & gate locali pre-commit/pre-push:**
+  - Aggiunto override `"ws": "^8.23.1"` in [`package.json`](../package.json) / [`package-lock.json`](../package-lock.json) per risolvere `GHSA-37g9-w4hg-h9qr` (`npm audit --audit-level=high` → `0 vulnerabilities`).
+  - Aggiunti hook [`.githooks/pre-commit`](../.githooks/pre-commit) e [`.githooks/pre-push`](../.githooks/pre-push) (attivati via `core.hooksPath` e script `prepare` in `package.json`) per bloccare commit/push con vulnerabilità `high`/`critical`.
+
 ## 2026-12-01 — Allineamento Aggiornamenti Drive (Inbox Delete, WhatsApp Calendar, Public Booking), Fix Test Temporali & Regola Milestone
 
 - **Verifica e integrazione modifiche arrivate via Drive (`2026-11-30`):**
