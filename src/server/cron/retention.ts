@@ -36,8 +36,14 @@ export async function runGdprRetentionCleanup(
     await env.DB.prepare("DELETE FROM security_audit_logs WHERE created_at < ?")
       .bind(msgCutoffIso)
       .run();
+    await env.DB.prepare("DELETE FROM admin_session_revocations WHERE expires_at < ?")
+      .bind(nowIso)
+      .run();
+    await env.DB.prepare("DELETE FROM webhook_dedup WHERE expires_at < ?")
+      .bind(nowSec)
+      .run();
   } catch {
-    // Tollera ambienti test/locali in cui la migrazione 0006 non è ancora applicata
+    // Tollera ambienti test/locali in cui le migrazioni 0006/0007 non sono ancora applicate
   }
 
   const simRes = await env.DB.prepare(

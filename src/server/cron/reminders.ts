@@ -47,6 +47,25 @@ export async function reserveWhatsAppUtilityQuota(
 }
 
 /**
+ * Refund one monthly WhatsApp UTILITY quota slot when delivery fails.
+ */
+export async function refundWhatsAppUtilityQuota(
+  db: D1Database,
+  studioId: string,
+  now = new Date()
+): Promise<void> {
+  const periodYm = currentPeriodYm(now);
+  await db
+    .prepare(
+      `UPDATE usage_ledger
+       SET wa_utility_sent = MAX(0, wa_utility_sent - 1)
+       WHERE studio_id = ? AND period_ym = ? AND wa_utility_sent > 0`
+    )
+    .bind(studioId, periodYm)
+    .run();
+}
+
+/**
  * Hourly anti-no-show job: finds appointments starting in 26h..30h that have not
  * received a reminder yet (giving clients 2-6h margin before the 24h cancellation cutoff),
  * enforces the monthly studio cap, and dispatches WhatsApp UTILITY templates.
@@ -71,6 +90,7 @@ export async function runHourlyReminders(
        AND a.reminder_sent_at IS NULL
        AND COALESCE(c.wa_reminder_opt_out, 0) = 0
        AND COALESCE(c.processing_restricted, 0) = 0
+       AND (c.wa_reminder_consent_at IS NOT NULL OR a.source = 'manual')
        AND a.starts_at >= ?
        AND a.starts_at <= ?
      ORDER BY a.starts_at ASC
@@ -126,13 +146,22 @@ export async function runHourlyReminders(
     });
 
     if (sendRes.ok) {
-      await env.DB.prepare(
-        "UPDATE appointments SET status = 'reminder_sent', reminder_sent_at = ? WHERE id = ? AND studio_id = ?"
-      )
-        .bind(now.toISOString(), row.appointment_id, row.studio_id)
-        .run();
+      try {
+        await env.DB.prepare(
+          "UPDATE appointments SET status = 'reminder_sent', reminder_sent_at = ?, reminder_wamid = ? WHERE id = ? AND studio_id = ?"
+        )
+          .bind(now.toISOString(), sendRes.messageId ?? null, row.appointment_id, row.studio_id)
+          .run();
+      } catch {
+        await env.DB.prepare(
+          "UPDATE appointments SET status = 'reminder_sent', reminder_sent_at = ? WHERE id = ? AND studio_id = ?"
+        )
+          .bind(now.toISOString(), row.appointment_id, row.studio_id)
+          .run();
+      }
       summary.sent++;
     } else {
+      await refundWhatsAppUtilityQuota(env.DB, row.studio_id, now);
       summary.failed++;
     }
   }

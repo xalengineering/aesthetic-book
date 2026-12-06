@@ -224,46 +224,52 @@ describe("GDPR Engineering & Privacy Compliance", () => {
   });
 
   it("minimizza il payload di /api/public/manage/:token senza esporre JSON interni dello studio", async () => {
-    const db = {
-      prepare() {
-        return {
-          bind() {
-            return {
-              async first<T = Record<string, unknown>>() {
-                return {
-                  id: "appt-1",
-                  service_id: "srv-1",
-                  starts_at: "2026-12-01T10:00:00.000Z",
-                  ends_at: "2026-12-01T11:15:00.000Z",
-                  status: "booked",
-                  client_name: "Giulia",
-                  wa_reminder_opt_out: 1,
-                  studio_name: "Studio Test",
-                  studio_slug: "studio-test",
-                  booking_rules_json: JSON.stringify({ max_advance_days: 45 }),
-                  studio_address: "Via Roma 1",
-                  studio_address_notes: "Citofono 2",
-                  service_name: "Laminazione",
-                } as T;
-              },
-            };
-          },
-        };
-      },
-    } as unknown as D1Database;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T10:00:00.000Z"));
+    try {
+      const db = {
+        prepare() {
+          return {
+            bind() {
+              return {
+                async first<T = Record<string, unknown>>() {
+                  return {
+                    id: "appt-1",
+                    service_id: "srv-1",
+                    starts_at: "2026-12-01T10:00:00.000Z",
+                    ends_at: "2026-12-01T11:15:00.000Z",
+                    status: "booked",
+                    client_name: "Giulia",
+                    wa_reminder_opt_out: 1,
+                    studio_name: "Studio Test",
+                    studio_slug: "studio-test",
+                    booking_rules_json: JSON.stringify({ max_advance_days: 45 }),
+                    studio_address: "Via Roma 1",
+                    studio_address_notes: "Citofono 2",
+                    service_name: "Laminazione",
+                  } as T;
+                },
+              };
+            },
+          };
+        },
+      } as unknown as D1Database;
 
-    const res = await app.request(
-      "http://localhost/api/public/manage/tok-abc",
-      {},
-      { DB: db } as AppBindings
-    );
-    expect(res.status).toBe(200);
-    const json = (await res.json()) as { appointment: Record<string, unknown> };
-    expect(json.appointment.opening_hours_json).toBeUndefined();
-    expect(json.appointment.booking_rules_json).toBeUndefined();
-    expect(json.appointment.manage_token).toBeUndefined();
-    expect(json.appointment.wa_reminder_opt_out).toBe(true);
-    expect(json.appointment.max_advance_days).toBe(45);
+      const res = await app.request(
+        "http://localhost/api/public/manage/tok-abc",
+        {},
+        { DB: db } as AppBindings
+      );
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as { appointment: Record<string, unknown> };
+      expect(json.appointment.opening_hours_json).toBeUndefined();
+      expect(json.appointment.booking_rules_json).toBeUndefined();
+      expect(json.appointment.manage_token).toBeUndefined();
+      expect(json.appointment.wa_reminder_opt_out).toBe(true);
+      expect(json.appointment.max_advance_days).toBe(45);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("esegue la pulizia retention GDPR cancellando record scaduti e foto R2", async () => {

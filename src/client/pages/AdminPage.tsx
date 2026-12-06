@@ -135,7 +135,10 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/admin/session", { credentials: "include" })
+    fetch("/api/admin/session", {
+      credentials: "include",
+      headers: { "X-Requested-With": "AestheticBook" },
+    })
       .then(async (res) => {
         const data = (await res.json().catch(() => ({}))) as {
           authenticated?: boolean;

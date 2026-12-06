@@ -93,16 +93,61 @@
 
 ## 5. Checklist Operativa Post-Review (Prima e Dopo il Deploy)
 
-1. **Applicare la migrazione D1 in remoto e fare il deploy (dopo aver revisionato il diff):**
+1. **Applicare le migrazioni D1 in remoto (`0005`, `0006`, `0007`) e fare il deploy (dopo aver revisionato il diff):**
    ```powershell
    npm run db:migrate:remote
    npm run deploy
    ```
 2. **Verificare i segreti su Cloudflare (`aesthetic-book`):**
-   - Assicurarsi che `CRON_SECRET` e `PLATFORM_ADMIN_SECRET` siano configurati con stringhe random ad alta entropia (≥ 32 byte).
+   - Assicurarsi che `CRON_SECRET` e `PLATFORM_ADMIN_SECRET` siano configurati con stringhe random ad alta entropia (≥ 32 byte, nessun valore placeholder come `replace-with-random-secret` o `changeme`).
    - Al completamento di Meta Business Verification, caricare `WA_APP_SECRET`, `WA_VERIFY_TOKEN`, `IG_APP_SECRET`, `IG_VERIFY_TOKEN`.
 3. **Rifare il login su dispositivi già connessi:**
    - Poiché `sessions.id` ora usa `SHA-256(token)` + `__Host-ab_session`, le vecchie sessioni aperte richiederanno un singolo nuovo login.
 4. **Hardening consigliato sulla Dashboard Cloudflare (`aesthetic-book.com`):**
    - Attivare **Bot Fight Mode** e **Cloudflare Managed Ruleset (WAF)** sulla zona `aesthetic-book.com`.
    - Verificare che **SSL/TLS encryption mode** sia su **Full (strict)** e **Always Use HTTPS** sia attivo.
+
+---
+
+## 6. Wave 2 Audit & Remediation (`RISK-01`..`RISK-09`) — `2026-12-06`
+
+**Metodologia:** Adversarial Audit + Differential Security Review (`security-audit`, `differential-review`) e analisi statica SonarQube.  
+**Migrazione D1 associata:** `migrations/0007_wave2_security_hardening.sql` (verificata localmente con `npm run db:migrate:local`).  
+**Verifica automatizzata:** `tests/security-wave2.test.ts` (7/7 test verdi) — suite complessiva **58/58 test Vitest verdi (13/13 file)**, `tsc --noEmit` 0 errori, `npm run build` verde, `npm audit --audit-level=moderate` 0 vulnerabilità.
+
+| Severità | Individuati (Wave 2) | Risolti & Verificati | Residui nel Codice |
+|---|---:|---:|---:|
+| **High** | 4 | 4 | 0 |
+| **Medium** | 4 | 4 | 0 |
+| **Low** | 1 | 1 | 0 |
+| **Totale Wave 2** | **9** | **9** | **0** |
+
+### Dettaglio Remediation (`RISK-01`..`RISK-09`)
+
+- **[RISK-01 · High] Flood Guardrail WhatsApp & Ripetizione Risposte su Chat in Pausa** — `src/server/ai/agent.ts`
+  - **Fix:** Spostato il controllo `conv.ai_paused === 1` subito dopo il salvataggio del messaggio in ingresso (`messages`), sopprimendo `replyText` e alert WhatsApp ripetuti (`replied: false, aiPaused: true`) e introducendo `notifyOwnerIfAllowed` con doppio rate limit `owner_wa_alert` (1/1800s per conversazione) e `owner_wa_studio` (10/3600s per studio).
+- **[RISK-02 · High] 2-Turn Stored Prompt Injection, Abuso AI Per-Sender, Multi-Booking & Link Scheme-less** — `src/server/ai/agent.ts`, `src/server/ai/guardrail.ts`
+  - **Fix:** Classificazione pre-LLM salvata su `flagged_category` ed esclusione dalla history Gemini (`WHERE ... AND flagged_category IS NULL`), rate limit per mittente `ai_sender` (12 msg / 10 min con fallback deterministico locale), massimo 1 `book_appointment` per turno (`bookingsInTurn`), ed estensione di `sanitizeAiOutput` ai link esterni senza schema (`www.*`, `wa.me/*`, `bit.ly/*`, ecc.) preservando URL ufficiale e prosa normale.
+- **[RISK-03 · High] Replay Webhook WhatsApp, Routing Cross-Studio, Protezione Opt-Out, Consenso Cron & Rimborso Quota** — `src/server/index.ts`, `src/server/security.ts`, `src/server/cron/reminders.ts`, `migrations/0007_wave2_security_hardening.sql`
+  - **Fix:** Deduplicazione atomica webhook su `webhook_dedup` via `claimWebhookEvent` (`INSERT OR IGNORE`); binding dei promemoria WhatsApp tramite `appointments.reminder_wamid` (`msg.context.id`) con blocco del fallback cross-studio quando il `wamid` corrisponde a uno stato diverso da `reminder_sent`; blocco dell'azzeramento di `wa_reminder_opt_out` su clienti esistenti in `POST /api/public/studio/:slug/book`; filtro `wa_reminder_consent_at IS NOT NULL OR a.source = 'manual'` e rimborso atomico `refundWhatsAppUtilityQuota` su fallimento invio in `runHourlyReminders`.
+- **[RISK-04 · High] Race Condition su Rate Limiter & Double-Booking** — `src/server/security.ts`, `src/server/index.ts`, `src/server/ai/agent.ts`
+  - **Fix:** Upsert atomico `INSERT ... ON CONFLICT ... RETURNING` in `checkRateLimit` (con fallback compatibile per mock D1 legacy) e guardia atomica `WHERE NOT EXISTS` su `POST /api/public/studio/:slug/book`, `POST /api/public/manage/:token/reschedule` e `book_appointment` (`409 Conflict` se `changes === 0`).
+- **[RISK-05 · Medium] Revoca Sessioni Admin, Cookie `SameSite=Strict` & Blocco Segreti Placeholder** — `src/server/auth.ts`, `src/server/security.ts`, `src/server/index.ts`, `migrations/0007_wave2_security_hardening.sql`
+  - **Fix:** Tabella `admin_session_revocations` popolata da `POST /api/admin/logout` e verificata su `/api/admin/session` e `requirePlatformAdmin`; TTL sessione admin ridotto a 4h con cookie `SameSite=Strict`; `isSafeConfiguredSecret` fail-closed (`503`) su segreti deboli o placeholder (`replace-with-random-secret`, `changeme`, ecc.).
+- **[RISK-06 · Medium] Payload Body Limit & Protezione CSRF su Cookie HTTPS** — `src/server/index.ts`, `src/server/security.ts`, `src/client/lib/api.ts`, `src/client/pages/AdminPage.tsx`
+  - **Fix:** `bodyLimit` Hono differenziato per classe di route (64 KB default `/api/*`, 256 KB `/api/webhooks/*`, 600 KB upload foto → `413`); blocco `same-site` / `cross-site` in `enforceCsrfAndJsonOrigin`, validazione `Referer`, e obbligo di `Origin`, `Sec-Fetch-Site: same-origin` o `X-Requested-With: AestheticBook` sulle richieste HTTPS autenticate con cookie (`403`).
+- **[RISK-07 · Medium] TTL 3 Giorni sui Link `/m/:token` & Hardening CI/Pre-Commit** — `src/server/index.ts`, `.forgejo/workflows/*`, `.githooks/pre-commit`, `.env.example`
+  - **Fix:** Scadenza `MANAGE_TOKEN_EXPIRY_MS` (3 giorni dopo `ends_at`/`starts_at` → `410 Gone`) su tutti gli endpoint `/api/public/manage/:token*`; rimossi valori segreti precompilati da `.env.example`, rafforzato `.githooks/pre-commit` e workflow Forgejo (`npm ci --ignore-scripts`, `--audit-level=moderate`, SHA pinning `actions/checkout`, controllo file env tracciati).
+- **[RISK-08 · Medium] Cleanup Automatico Tabelle Sicurezza in Retention Cron** — `src/server/cron/retention.ts`
+  - **Fix:** Esteso `runGdprRetentionCleanup` per eliminare righe scadute da `rate_limits`, `security_audit_logs`, `admin_session_revocations` e `webhook_dedup`.
+- **[RISK-09 · Low] Bypass Backslash in `sw.js` & Mascheramento Errori Upstream IG** — `public/sw.js`, `src/server/instagram/client.ts`
+  - **Fix:** Blocco esplicito di `\\` e verifica `parsed.origin === self.location.origin` in `public/sw.js` (es. `"/\\evil.com"` → `"/calendar"`); `sendInstagramDm` restituisce solo `Instagram API HTTP <status>` senza esporre `error.message` raw di Meta Graph API.
+
+### Verdetto Differential Review (2026-12-06)
+
+- **Esito:** **PASS (approvato per migrazione remota e deploy)**. Tutte le 9 mitigazioni Wave 2 chiudono le rispettive root cause senza regressioni funzionali.
+- **Correzioni applicate durante la differential review:**
+  1. Aggiornata l'immagine container da `node:22-bookworm-slim` a `node:22-bookworm` in `.forgejo/workflows/ci-security.yaml` e `.forgejo/workflows/deploy.yaml` per garantire la disponibilità di `git` nello step `git ls-files`.
+  2. Chiuso un edge case residuo in `POST /api/webhooks/whatsapp` (`src/server/index.ts`): se `msg.context.id` trova un appuntamento tramite `reminder_wamid` il cui stato non è più `'reminder_sent'`, il webhook interrompe il fallback ed evita di colpire un altro appuntamento `reminder_sent` di uno studio diverso.
+  3. Stabilizzati i timer nei test basati su date fisse (`tests/agent-instagram.test.ts`, `tests/gdpr.test.ts`) e creata la suite di regressione `tests/security-wave2.test.ts`.
+- **Azione richiesta al deploy:** eseguire `npm run db:migrate:remote` per applicare in produzione su D1 le migrazioni pendenti `0005`, `0006` e `0007`.

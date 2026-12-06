@@ -175,6 +175,91 @@ export function escapeSqlLike(raw: string): string {
   return raw.replace(/[\\%_]/g, "\\$&");
 }
 
+const INSECURE_PLACEHOLDER_SECRETS = new Set([
+  "replace-with-random-secret",
+  "aesthetic-book-verify-token",
+  "aesthetic-book-ig-verify",
+  "changeme",
+  "secret",
+  "password",
+  "12345678",
+]);
+
+/**
+ * Validate that a configured server secret is non-empty, at least 8 chars,
+ * and not one of the known example/placeholder values.
+ */
+export function isSafeConfiguredSecret(secret: string | undefined): boolean {
+  const trimmed = (secret || "").trim();
+  if (trimmed.length < 8) return false;
+  return !INSECURE_PLACEHOLDER_SECRETS.has(trimmed.toLowerCase());
+}
+
+/**
+ * Persist webhook event IDs in D1 to prevent replay/duplicate processing.
+ */
+export async function claimWebhookEvent(
+  db: D1Database | undefined,
+  channel: string,
+  eventId: string | null | undefined,
+  ttlSeconds = 86400
+): Promise<boolean> {
+  if (!db || typeof db.prepare !== "function" || !eventId || !eventId.trim()) {
+    return true;
+  }
+  const dedupKey = `${channel}:${eventId.trim().slice(0, 160)}`;
+  const expiresAt = Math.floor(Date.now() / 1000) + Math.max(60, ttlSeconds);
+  try {
+    const res = await db
+      .prepare("INSERT OR IGNORE INTO webhook_dedup (event_id, channel, expires_at) VALUES (?, ?, ?)")
+      .bind(dedupKey, channel, expiresAt)
+      .run();
+    return (res.meta?.changes ?? 1) > 0;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (/no such table:\s*webhook_dedup/i.test(msg)) {
+      return true;
+    }
+    throw err;
+  }
+}
+
+const SESSION_COOKIE_NAMES = new Set([
+  "__Host-ab_session",
+  "ab_session",
+  "__Host-ab_admin_session",
+  "ab_admin_session",
+]);
+
+function hasSessionCookieHeader(cookieHeader: string | undefined): boolean {
+  if (!cookieHeader) return false;
+  for (const part of cookieHeader.split(";")) {
+    const eqIdx = part.indexOf("=");
+    const name = (eqIdx === -1 ? part : part.slice(0, eqIdx)).trim();
+    if (SESSION_COOKIE_NAMES.has(name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function buildAllowedOrigins(reqUrl: string, appBaseUrl: string | undefined): Set<string> {
+  const allowedOrigins = new Set<string>();
+  try {
+    allowedOrigins.add(new URL(reqUrl).origin);
+  } catch {
+    // ignore
+  }
+  if (appBaseUrl) {
+    try {
+      allowedOrigins.add(new URL(appBaseUrl).origin);
+    } catch {
+      // ignore invalid APP_BASE_URL
+    }
+  }
+  return allowedOrigins;
+}
+
 /**
  * CSRF & Content-Type enforcement for state-changing API routes (excludes external HMAC/secret webhooks & cron).
  */
@@ -193,27 +278,41 @@ export const enforceCsrfAndJsonOrigin: MiddlewareHandler<{
   }
 
   const secFetchSite = c.req.header("sec-fetch-site")?.trim().toLowerCase();
-  if (secFetchSite === "cross-site") {
+  if (secFetchSite === "cross-site" || secFetchSite === "same-site") {
     return c.json({ error: "Richiesta cross-site non consentita (CSRF)" }, 403);
   }
 
+  const allowedOrigins = buildAllowedOrigins(c.req.url, c.env?.APP_BASE_URL);
   const origin = c.req.header("origin")?.trim();
+  const referer = c.req.header("referer")?.trim();
+
   if (origin) {
-    const allowedOrigins = new Set<string>();
-    try {
-      allowedOrigins.add(new URL(c.req.url).origin);
-    } catch {
-      // ignore
-    }
-    if (c.env?.APP_BASE_URL) {
-      try {
-        allowedOrigins.add(new URL(c.env.APP_BASE_URL).origin);
-      } catch {
-        // ignore invalid APP_BASE_URL
-      }
-    }
     if (!allowedOrigins.has(origin)) {
       return c.json({ error: "Origin non autorizzata (CSRF)" }, 403);
+    }
+  } else if (referer) {
+    let refererOrigin = "";
+    try {
+      refererOrigin = new URL(referer).origin;
+    } catch {
+      return c.json({ error: "Referer non autorizzato (CSRF)" }, 403);
+    }
+    if (!allowedOrigins.has(refererOrigin)) {
+      return c.json({ error: "Referer non autorizzato (CSRF)" }, 403);
+    }
+  }
+
+  let isHttps = false;
+  try {
+    isHttps = new URL(c.req.url).protocol === "https:";
+  } catch {
+    isHttps = false;
+  }
+
+  if (isHttps && hasSessionCookieHeader(c.req.header("cookie"))) {
+    const hasCustomHeader = c.req.header("x-requested-with") === "AestheticBook";
+    if (!origin && secFetchSite !== "same-origin" && !hasCustomHeader) {
+      return c.json({ error: "Intestazioni CSRF mancanti per richiesta autenticata" }, 403);
     }
   }
 
@@ -251,6 +350,29 @@ export async function checkRateLimit(
   const nextReset = nowSec + Math.max(1, Math.floor(params.windowSeconds));
 
   try {
+    const upsertRow = await db
+      .prepare(
+        `INSERT INTO rate_limits (key, count, window_reset_at)
+         VALUES (?, 1, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           count = CASE WHEN rate_limits.window_reset_at <= ? THEN 1 ELSE rate_limits.count + 1 END,
+           window_reset_at = CASE WHEN rate_limits.window_reset_at <= ? THEN ? ELSE rate_limits.window_reset_at END
+         RETURNING count, window_reset_at`
+      )
+      .bind(key, nextReset, nowSec, nowSec, nextReset)
+      .first<{ count: number; window_reset_at: number }>();
+
+    if (upsertRow) {
+      if (Number(upsertRow.count) > params.maxRequests) {
+        return {
+          allowed: false,
+          retryAfterSec: Math.max(1, Number(upsertRow.window_reset_at) - nowSec),
+        };
+      }
+      return { allowed: true, retryAfterSec: 0 };
+    }
+
+    // Legacy mock DB fallback when INSERT ... RETURNING is not implemented in test mocks
     const existing = await db
       .prepare("SELECT count, window_reset_at FROM rate_limits WHERE key = ? LIMIT 1")
       .bind(key)

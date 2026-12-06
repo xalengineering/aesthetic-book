@@ -1,13 +1,14 @@
 import type { MiddlewareHandler } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppBindings, AppVariables } from "./env";
+import { isSafeConfiguredSecret } from "./security";
 
 const SESSION_COOKIE = "ab_session";
 const HOST_SESSION_COOKIE = "__Host-ab_session";
 const SESSION_TTL_DAYS = 30;
 const ADMIN_SESSION_COOKIE = "ab_admin_session";
 const HOST_ADMIN_SESSION_COOKIE = "__Host-ab_admin_session";
-const ADMIN_SESSION_TTL_SECONDS = 12 * 3600;
+const ADMIN_SESSION_TTL_SECONDS = 4 * 3600;
 
 /**
  * Constant-time dummy PBKDF2 hash used when login email does not exist,
@@ -211,7 +212,7 @@ export async function verifyAdminSessionToken(
   secret: string | undefined
 ): Promise<boolean> {
   const normalizedSecret = (secret || "").trim();
-  if (!token || !normalizedSecret) return false;
+  if (!token || !isSafeConfiguredSecret(normalizedSecret)) return false;
   const parts = token.split(".");
   if (parts.length !== 3) return false;
   const [expiresAtStr, nonceHex, hmacHex] = parts;
@@ -222,6 +223,52 @@ export async function verifyAdminSessionToken(
   return constantTimeStringEqual(hmacHex.toLowerCase(), expectedHmac);
 }
 
+export async function revokeAdminSessionToken(
+  db: D1Database | undefined,
+  token: string | undefined
+): Promise<void> {
+  if (!db || typeof db.prepare !== "function" || !token) return;
+  const expiresAtMs = Number(token.split(".")[0]);
+  const expiresAt =
+    Number.isFinite(expiresAtMs) && expiresAtMs > Date.now()
+      ? new Date(expiresAtMs).toISOString()
+      : new Date(Date.now() + ADMIN_SESSION_TTL_SECONDS * 1000).toISOString();
+  const tokenHash = await hashSessionToken(token);
+  try {
+    await db
+      .prepare("INSERT OR IGNORE INTO admin_session_revocations (token_hash, expires_at) VALUES (?, ?)")
+      .bind(tokenHash, expiresAt)
+      .run();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (/no such table:\s*admin_session_revocations/i.test(msg)) {
+      return;
+    }
+    throw err;
+  }
+}
+
+export async function isAdminSessionRevoked(
+  db: D1Database | undefined,
+  token: string | undefined
+): Promise<boolean> {
+  if (!db || typeof db.prepare !== "function" || !token) return false;
+  const tokenHash = await hashSessionToken(token);
+  try {
+    const row = await db
+      .prepare("SELECT token_hash FROM admin_session_revocations WHERE token_hash = ? LIMIT 1")
+      .bind(tokenHash)
+      .first<{ token_hash: string }>();
+    return Boolean(row);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (/no such table:\s*admin_session_revocations/i.test(msg)) {
+      return false;
+    }
+    throw err;
+  }
+}
+
 export function setAdminSessionCookie(
   c: Parameters<typeof setCookie>[0],
   token: string
@@ -230,7 +277,7 @@ export function setAdminSessionCookie(
   const cookieName = isHttps ? HOST_ADMIN_SESSION_COOKIE : ADMIN_SESSION_COOKIE;
   setCookie(c, cookieName, token, {
     httpOnly: true,
-    sameSite: "Lax",
+    sameSite: "Strict",
     secure: isHttps,
     path: "/",
     maxAge: ADMIN_SESSION_TTL_SECONDS,
@@ -250,14 +297,14 @@ export function clearAdminSessionCookie(c: Parameters<typeof deleteCookie>[0]): 
       path: "/",
       secure: true,
       httpOnly: true,
-      sameSite: "Lax",
+      sameSite: "Strict",
     });
   }
   deleteCookie(c, ADMIN_SESSION_COOKIE, {
     path: "/",
     secure: isHttps,
     httpOnly: true,
-    sameSite: "Lax",
+    sameSite: "Strict",
   });
 }
 
@@ -266,14 +313,17 @@ export const requirePlatformAdmin: MiddlewareHandler<{
   Variables: AppVariables;
 }> = async (c, next) => {
   const secret = (c.env.PLATFORM_ADMIN_SECRET || "").trim();
-  if (!secret) {
+  if (!isSafeConfiguredSecret(secret)) {
     return c.json(
       { error: "Accesso amministratore non configurato (imposta PLATFORM_ADMIN_SECRET)" },
       503
     );
   }
   const token = getAdminSessionToken(c);
-  if (!(await verifyAdminSessionToken(token, secret))) {
+  if (
+    !(await verifyAdminSessionToken(token, secret)) ||
+    (await isAdminSessionRevoked(c.env.DB, token))
+  ) {
     clearAdminSessionCookie(c);
     return c.json({ error: "Sessione amministratore non valida o scaduta" }, 401);
   }

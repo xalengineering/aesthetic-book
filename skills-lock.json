@@ -1,47 +1,61 @@
 {
-  "version": 2,
   "skills": {
     "cloudflare": {
-      "source": "cloudflare/skills",
       "commit": "ff191de7d903788eceaf516a514ae7d3b56b924a",
-      "sourceType": "github",
+      "computedHash": "c87fdf5939f1c0b86dc895af18dbff1be369707fc3f1cd9cc038c3c3be5c694f",
       "skillPath": "skills/cloudflare/SKILL.md",
-      "computedHash": "c87fdf5939f1c0b86dc895af18dbff1be369707fc3f1cd9cc038c3c3be5c694f"
+      "source": "cloudflare/skills",
+      "sourceType": "github"
+    },
+    "differential-review": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "41b93cf300a463adf697abb9467fc281fd0b6cdadee1092db8f11619e9be4362",
+      "skillPath": "plugins/differential-review/skills/differential-review/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
     },
     "gdpr-compliant": {
-      "source": "github/awesome-copilot",
       "commit": "93fc8b9ee3ef56b9b5e7261e6ce92d314cb2c1cf",
-      "sourceType": "github",
+      "computedHash": "d1348b0e5363a8ba6972d1736c58941785ca693dcec90ad9018ab28b3024680b",
       "skillPath": "skills/gdpr-compliant/SKILL.md",
-      "computedHash": "d1348b0e5363a8ba6972d1736c58941785ca693dcec90ad9018ab28b3024680b"
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
     },
     "privacy-policy": {
-      "source": "phuryn/pm-skills",
       "commit": "9af7bfd0bc47fdad43c2eaa7a43cd13918e7aaef",
-      "sourceType": "github",
+      "computedHash": "3e98f370360b703c898bf80f34101c89a82522dc325f74cfb500873dbaedd676",
       "skillPath": "pm-toolkit/skills/privacy-policy/SKILL.md",
-      "computedHash": "3e98f370360b703c898bf80f34101c89a82522dc325f74cfb500873dbaedd676"
+      "source": "phuryn/pm-skills",
+      "sourceType": "github"
     },
     "security-and-hardening": {
-      "source": "addyosmani/agent-skills",
       "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
-      "sourceType": "github",
+      "computedHash": "208e6266166f4a97792a391487f8df528c6a02ad70a0a86ada699836b2a70730",
       "skillPath": "skills/security-and-hardening/SKILL.md",
-      "computedHash": "208e6266166f4a97792a391487f8df528c6a02ad70a0a86ada699836b2a70730"
+      "source": "addyosmani/agent-skills",
+      "sourceType": "github"
+    },
+    "security-audit": {
+      "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+      "computedHash": "8513eb3b2c39b8d05ef4f47b32ef4d18280b93a5efb91d8df6272f7435034af5",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github"
     },
     "security-best-practices": {
-      "source": "openai/skills",
       "commit": "49f948faa9258a0c61caceaf225e179651397431",
-      "sourceType": "github",
+      "computedHash": "f3a018deca655724357a5576d36026b78f174a97094d42d3ef5f7ff08c9c1f27",
       "skillPath": "skills/.curated/security-best-practices/SKILL.md",
-      "computedHash": "f3a018deca655724357a5576d36026b78f174a97094d42d3ef5f7ff08c9c1f27"
+      "source": "openai/skills",
+      "sourceType": "github"
     },
     "security-threat-model": {
-      "source": "openai/skills",
       "commit": "49f948faa9258a0c61caceaf225e179651397431",
-      "sourceType": "github",
+      "computedHash": "6d66f27a8e4353f49264547acf4e541efd835f2e3a2d91f5a43e2104be5bd65e",
       "skillPath": "skills/.curated/security-threat-model/SKILL.md",
-      "computedHash": "6d66f27a8e4353f49264547acf4e541efd835f2e3a2d91f5a43e2104be5bd65e"
+      "source": "openai/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

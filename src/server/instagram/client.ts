@@ -46,16 +46,17 @@ export async function sendInstagramDm(params: {
       error?: { message?: string };
     };
     if (!res.ok) {
+      console.error("[Instagram API error]", res.status);
       return {
         ok: false,
-        error: data.error?.message || `Instagram API HTTP ${res.status}`,
+        error: `Instagram API HTTP ${res.status}`,
       };
     }
     return { ok: true, messageId: data.message_id };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : "Errore rete Instagram API",
+      error: "Errore rete Instagram API",
     };
   }
 }

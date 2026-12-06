@@ -4,6 +4,20 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-12-06 — Wave 2 Cybersecurity Hardening (`RISK-01`..`RISK-09`), Differential Review, Migrazione `0007` & Suite Regressione
+
+- **Audit Wave 2 & Differential Security Review (`security-audit`, `differential-review`, SonarQube):**
+  - Revisionato l'intero diff Wave 2 (`src/server/*`, `src/client/*`, `migrations/0007_wave2_security_hardening.sql`, `public/sw.js`, `.forgejo/workflows/*`, `.githooks/pre-commit`, `.env.example`).
+  - **Fix applicati durante la review:**
+    - Aggiornate le immagini CI/CD da `node:22-bookworm-slim` a `node:22-bookworm` in [`.forgejo/workflows/ci-security.yaml`](../.forgejo/workflows/ci-security.yaml) e [`.forgejo/workflows/deploy.yaml`](../.forgejo/workflows/deploy.yaml) per garantire la presenza di `git` per `git ls-files`.
+    - Rafforzato il binding `reminder_wamid` su `POST /api/webhooks/whatsapp` in [`src/server/index.ts`](../src/server/index.ts): quando `msg.context.id` identifica un appuntamento il cui stato non è più `'reminder_sent'`, il fallback verso altri appuntamenti viene saltato per prevenire mutazioni cross-studio.
+  - **Stabilizzazione e copertura regressione:**
+    - Fissati i fake timer (`2026-11-30T10:00:00.000Z`) sui test con date statiche in [`tests/agent-instagram.test.ts`](../tests/agent-instagram.test.ts) e [`tests/gdpr.test.ts`](../tests/gdpr.test.ts).
+    - Creata [`tests/security-wave2.test.ts`](../tests/security-wave2.test.ts) (7 test) a copertura di tutti i 9 rischi `RISK-01`..`RISK-09`: anti-flood `ai_paused`/`owner_wa_alert`, isolamento 2-turn prompt injection (`flagged_category IS NULL`), rate-limit `ai_sender`, max 1 booking/turno, sanitizer schemaless, dedup `webhook_dedup`, binding `reminder_wamid` + protezione opt-out + consenso/rimborso quota cron, rate limiter atomico `RETURNING` & `409` overlap atomico, revoca sessioni admin + `SameSite=Strict` + `503` segreti placeholder, `bodyLimit` 64 KB (`413`) + CSRF cookie HTTPS (`X-Requested-With: AestheticBook`), TTL 3 giorni `/m/:token` (`410`), blocco `"/\\evil.com"` in [`public/sw.js`](../public/sw.js) e mascheramento errori Graph API in [`src/server/instagram/client.ts`](../src/server/instagram/client.ts).
+  - **Verifiche eseguite:** `npm run db:migrate:local` (`0007_wave2_security_hardening.sql` applicata ✅), `npm run typecheck` (0 errori), `npm test` (**58/58 test verdi su 13/13 file**), `npm run build` verde e `npm audit --audit-level=moderate` (`0 vulnerabilities`).
+  - **Migrazioni D1 remote, Deploy & Git (2026-12-06):** applicate le migrazioni remote su `aesthetic-book-db` (`0007_wave2_security_hardening.sql` ✅), deployato su Cloudflare (`https://aesthetic-book.com`, Version ID `1fe72b72-be76-46f3-928f-12b1b2585a90`), verificati `/api/health` (`200 OK`) e security headers live (CSP, HSTS, `nosniff`, `DENY`).
+  - Aggiornati [`docs/08-cybersecurity-audit-report.md`](../docs/08-cybersecurity-audit-report.md) e [`memory/status.md`](./status.md).
+
 ## 2026-12-02 — Setup Forgejo Actions CI/CD, Deploy Cloudflare, Renovate & Audit Hooks
 
 - **Aggiunta configurazione CI/CD e sicurezza per Codeberg (`xalengineering/aesthetic-book`):**

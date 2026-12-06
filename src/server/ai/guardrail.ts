@@ -135,10 +135,14 @@ export function detectPromptInjectionAttempt(messageText: string): {
  */
 export function sanitizeAiOutput(text: string, allowedUrlOrOrigin: string): string {
   let allowedOrigin = "";
+  let allowedHost = "";
   try {
-    allowedOrigin = new URL(allowedUrlOrOrigin).origin;
+    const parsedAllowed = new URL(allowedUrlOrOrigin);
+    allowedOrigin = parsedAllowed.origin;
+    allowedHost = parsedAllowed.hostname.toLowerCase();
   } catch {
     allowedOrigin = "";
+    allowedHost = "";
   }
 
   const cleaned = text
@@ -146,18 +150,38 @@ export function sanitizeAiOutput(text: string, allowedUrlOrOrigin: string): stri
     .trim()
     .slice(0, 1200);
 
-  return cleaned.replace(/https?:\/\/[^\s)>\]"']+/gi, (rawMatch) => {
-    const trailingPunctMatch = /[.,!?;:]+$/.exec(rawMatch);
-    const trailing = trailingPunctMatch ? trailingPunctMatch[0] : "";
-    const candidateUrl = trailing ? rawMatch.slice(0, -trailing.length) : rawMatch;
-    try {
-      const parsed = new URL(candidateUrl);
-      if (allowedOrigin && parsed.origin === allowedOrigin) {
-        return rawMatch;
+  const withoutExternalSchemeUrls = cleaned.replace(
+    /https?:\/\/[^\s)>\]"']+/gi,
+    (rawMatch) => {
+      const trailingPunctMatch = /[.,!?;:]+$/.exec(rawMatch);
+      const trailing = trailingPunctMatch ? trailingPunctMatch[0] : "";
+      const candidateUrl = trailing ? rawMatch.slice(0, -trailing.length) : rawMatch;
+      try {
+        const parsed = new URL(candidateUrl);
+        if (allowedOrigin && parsed.origin === allowedOrigin) {
+          return rawMatch;
+        }
+      } catch {
+        // malformed URL -> strip
       }
-    } catch {
-      // malformed URL -> strip
+      return `[link rimosso]${trailing}`;
     }
-    return `[link rimosso]${trailing}`;
-  });
+  );
+
+  // Neutralize scheme-less external links (e.g. www.evil.com/pay, wa.me/123, t.me/abc, bit.ly/xyz)
+  return withoutExternalSchemeUrls.replace(
+    /(^|[\s(\[<"'])((?:www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+|(?:[a-z0-9-]+\.)+(?:com|net|org|it|eu|io|co|me|ly|gl|app|dev|xyz|info|biz|site|online|shop|click|link|cc|tv|ru|cn)|(?:[a-z0-9-]+\.)+[a-z]{2,}(?=\/))[^\s)>\]"']*)/gi,
+    (fullMatch, prefix: string, rawHostAndPath: string) => {
+      const trailingPunctMatch = /[.,!?;:]+$/.exec(rawHostAndPath);
+      const trailing = trailingPunctMatch ? trailingPunctMatch[0] : "";
+      const candidate = trailing
+        ? rawHostAndPath.slice(0, -trailing.length)
+        : rawHostAndPath;
+      const host = candidate.split("/")[0]?.split("?")[0]?.split("#")[0]?.toLowerCase() ?? "";
+      if (allowedHost && host === allowedHost) {
+        return fullMatch;
+      }
+      return `${prefix}[link rimosso]${trailing}`;
+    }
+  );
 }

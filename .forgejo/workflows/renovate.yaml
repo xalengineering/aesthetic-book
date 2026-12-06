@@ -10,7 +10,7 @@ jobs:
   renovate:
     runs-on: codeberg-small
     container:
-      image: ghcr.io/renovatebot/renovate:latest
+      image: ghcr.io/renovatebot/renovate:39
     steps:
       - name: Verify Renovate token
         env:

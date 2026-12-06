@@ -30,7 +30,8 @@ import {
 import { currentPeriodYm } from "../cron/reminders";
 import { computeClientRetentionExpiry, recordConsentEvent } from "../gdpr";
 import { isWithinInstagram24hWindow } from "../instagram/client";
-import { logSecurityEvent } from "../security";
+import { checkRateLimit, logSecurityEvent, sha256Hex } from "../security";
+import { generateToken } from "../auth";
 
 const MAX_INPUT_MESSAGE_CHARS = 1500;
 const DEFAULT_MAX_MONTHLY_AI_TURNS = 500;
@@ -197,6 +198,37 @@ async function incrementAiUsage(db: D1Database, studioId: string): Promise<void>
   } catch {
     // Non bloccare la risposta in chat se il contatore usage fallisce
   }
+}
+
+async function notifyOwnerIfAllowed(
+  env: AppBindings,
+  studioId: string,
+  conversationId: string,
+  payload: { title: string; body: string; url?: string; ownerWhatsapp?: string | null }
+): Promise<void> {
+  const [convLimit, studioLimit] = await Promise.all([
+    checkRateLimit(env.DB, {
+      bucket: "owner_wa_alert",
+      identifier: `${studioId}:${conversationId}`,
+      maxRequests: 1,
+      windowSeconds: 1800,
+    }),
+    checkRateLimit(env.DB, {
+      bucket: "owner_wa_studio",
+      identifier: studioId,
+      maxRequests: 10,
+      windowSeconds: 3600,
+    }),
+  ]);
+  if (!convLimit.allowed || !studioLimit.allowed) {
+    await logSecurityEvent(env.DB, {
+      studioId,
+      eventType: "owner_wa_alert_rate_limited",
+      metadata: { conversationId },
+    });
+    return;
+  }
+  await notifyStudioOwner(env, studioId, payload);
 }
 
 async function findOrCreateConversation(params: {
@@ -473,8 +505,14 @@ export async function handleIncomingStudioMessage(
     nowIso,
   });
 
-  // 1. Pre-LLM Safety Guardrail (DEC-007) — mai aggirabile
+  // 1. Pre-LLM classification (Safety Guardrail DEC-007 + Prompt Injection ASI-01) BEFORE insertion
   const guardrail = evaluateSafetyGuardrail(safeMessageText, studio.name);
+  const injection = detectPromptInjectionAttempt(safeMessageText);
+  const clientFlaggedCategory = !guardrail.safe
+    ? guardrail.reason
+    : injection.detected
+      ? `prompt_injection:${injection.matchedRule}`
+      : null;
 
   await insertChatMessage({
     db: env.DB,
@@ -482,8 +520,51 @@ export async function handleIncomingStudioMessage(
     sender: "client",
     body: safeMessageText,
     externalMessageId: externalMessageId ?? null,
-    flaggedCategory: guardrail.safe ? null : guardrail.reason,
+    flaggedCategory: clientFlaggedCategory,
   });
+
+  // 2. Verifica pausa AI subito dopo aver loggato il messaggio (impedisce reply/alert ripetuti su chat in pausa)
+  if (conv.ai_paused === 1) {
+    const pausedUntilMs = conv.ai_paused_until ? Date.parse(conv.ai_paused_until) : NaN;
+    if (!Number.isNaN(pausedUntilMs) && pausedUntilMs <= nowMs) {
+      await env.DB.prepare(
+        `UPDATE conversations
+         SET ai_paused = 0, ai_paused_until = NULL, escalation_reason = NULL
+         WHERE id = ? AND studio_id = ?`
+      )
+        .bind(conv.id, studio.id)
+        .run();
+      conv.ai_paused = 0;
+      conv.ai_paused_until = null;
+      conv.escalation_reason = null;
+    } else {
+      let nextEscalationReason = conv.escalation_reason;
+      if (!guardrail.safe && !conv.escalation_reason) {
+        nextEscalationReason = `${guardrail.reason}: ${guardrail.matchedRule}`;
+        await env.DB.prepare(
+          `UPDATE conversations
+           SET escalation_reason = ?
+           WHERE id = ? AND studio_id = ?`
+        )
+          .bind(nextEscalationReason, conv.id, studio.id)
+          .run();
+        await notifyOwnerIfAllowed(env, studio.id, conv.id, {
+          title: `Attenzione richiesta in chat (${studio.name})`,
+          body: `${senderDisplayName || externalUserId}: "${safeMessageText.slice(0, 120)}"`,
+          url: "/inbox",
+          ownerWhatsapp: studio.owner_alert_whatsapp,
+        });
+      }
+      return {
+        conversationId: conv.id,
+        replied: false,
+        replyText: null,
+        escalated: Boolean(nextEscalationReason || !guardrail.safe),
+        escalationReason: nextEscalationReason,
+        aiPaused: true,
+      };
+    }
+  }
 
   if (!guardrail.safe) {
     const escalationReason = `${guardrail.reason}: ${guardrail.matchedRule}`;
@@ -503,7 +584,7 @@ export async function handleIncomingStudioMessage(
       flaggedCategory: guardrail.reason,
     });
 
-    await notifyStudioOwner(env, studio.id, {
+    await notifyOwnerIfAllowed(env, studio.id, conv.id, {
       title: `Attenzione richiesta in chat (${studio.name})`,
       body: `${senderDisplayName || externalUserId}: "${safeMessageText.slice(0, 120)}"`,
       url: "/inbox",
@@ -520,8 +601,7 @@ export async function handleIncomingStudioMessage(
     };
   }
 
-  // 1.5 Pre-LLM Prompt Injection Detector (OWASP ASI-01)
-  const injection = detectPromptInjectionAttempt(safeMessageText);
+  // 2.2 Pre-LLM Prompt Injection Detector (OWASP ASI-01)
   if (injection.detected) {
     const bookingUrlEarly = buildPublicBookingUrl(env, studio);
     const blockedReply = sanitizeAiOutput(
@@ -549,29 +629,6 @@ export async function handleIncomingStudioMessage(
       aiPaused: false,
       usedFallback: true,
     };
-  }
-
-  // 2. Verifica pausa AI (escalation aperta o takeover manuale 2h)
-  if (conv.ai_paused === 1) {
-    const pausedUntilMs = conv.ai_paused_until ? Date.parse(conv.ai_paused_until) : NaN;
-    if (!Number.isNaN(pausedUntilMs) && pausedUntilMs <= nowMs) {
-      await env.DB.prepare(
-        `UPDATE conversations
-         SET ai_paused = 0, ai_paused_until = NULL, escalation_reason = NULL
-         WHERE id = ? AND studio_id = ?`
-      )
-        .bind(conv.id, studio.id)
-        .run();
-    } else {
-      return {
-        conversationId: conv.id,
-        replied: false,
-        replyText: null,
-        escalated: Boolean(conv.escalation_reason),
-        escalationReason: conv.escalation_reason,
-        aiPaused: true,
-      };
-    }
   }
 
   // 2.5 Rispetta limitazione trattamento Art. 18 GDPR se attiva sulla cliente
@@ -647,7 +704,25 @@ export async function handleIncomingStudioMessage(
     }
   }
 
-  if (!env.GEMINI_API_KEY || circuitBreakerTripped) {
+  let senderRateLimited = false;
+  if (env.GEMINI_API_KEY && !circuitBreakerTripped) {
+    const senderLimit = await checkRateLimit(env.DB, {
+      bucket: "ai_sender",
+      identifier: `${studio.id}:${await sha256Hex(externalUserId)}`,
+      maxRequests: 12,
+      windowSeconds: 600,
+    });
+    if (!senderLimit.allowed) {
+      senderRateLimited = true;
+      await logSecurityEvent(env.DB, {
+        studioId: studio.id,
+        eventType: "ai_sender_rate_limited",
+        metadata: { channel },
+      });
+    }
+  }
+
+  if (!env.GEMINI_API_KEY || circuitBreakerTripped || senderRateLimited) {
     usedFallback = true;
     const tomorrow = new Date(nowMs + 24 * 60 * 60 * 1000);
     const tomorrowStr = getLocalYyyyMmDd(tomorrow, studio.timezone);
@@ -731,7 +806,7 @@ export async function handleIncomingStudioMessage(
       flaggedCategory: "model_escalation",
     });
 
-    await notifyStudioOwner(env, studio.id, {
+    await notifyOwnerIfAllowed(env, studio.id, conv.id, {
       title: `Richiesta attenzione in chat (${studio.name})`,
       body: `${senderDisplayName || externalUserId}: ${modelEscalationReason || safeMessageText.slice(0, 100)}`,
       url: "/inbox",
@@ -801,7 +876,7 @@ async function runGeminiLoop(params: {
 
   const { results: historyRows } = await env.DB.prepare(
     `SELECT sender, body FROM messages
-     WHERE conversation_id = ?
+     WHERE conversation_id = ? AND flagged_category IS NULL
      ORDER BY created_at DESC, rowid DESC
      LIMIT 12`
   )
@@ -895,6 +970,8 @@ Regole inderogabili:
     throw lastError;
   }
 
+  let bookingsInTurn = 0;
+
   for (let step = 0; step < 5; step++) {
     const response = await generateWithFallback();
 
@@ -915,19 +992,25 @@ Regole inderogabili:
     for (const fc of calls) {
       const fnName = fc.name ?? "unknown";
       const args = (fc.args ?? {}) as Record<string, unknown>;
-      const result = await executeToolCall({
-        fnName,
-        args,
-        env,
-        studio,
-        channel,
-        externalUserId,
-        conversationId,
-        services,
-        bookingUrl,
-        onBooked: params.onBooked,
-        onEscalate: params.onEscalate,
-      });
+      const result: Record<string, unknown> =
+        fnName === "book_appointment" && bookingsInTurn >= 1
+          ? { ok: false, error: "È già stata registrata una prenotazione in questo messaggio." }
+          : await executeToolCall({
+              fnName,
+              args,
+              env,
+              studio,
+              channel,
+              externalUserId,
+              conversationId,
+              services,
+              bookingUrl,
+              onBooked: (booking) => {
+                bookingsInTurn += 1;
+                params.onBooked(booking);
+              },
+              onEscalate: params.onEscalate,
+            });
       await logSecurityEvent(env.DB, {
         studioId: studio.id,
         eventType: "ai_tool_call",
@@ -1116,8 +1199,8 @@ async function executeToolCall(params: {
     const retentionExpiry = computeClientRetentionExpiry();
     if (!clientRow) {
       await env.DB.prepare(
-        `INSERT INTO clients (id, studio_id, full_name, phone_e164, ig_scoped_user_id, retention_expires_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
+        `INSERT INTO clients (id, studio_id, full_name, phone_e164, ig_scoped_user_id, wa_reminder_opt_out, retention_expires_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?)`
       )
         .bind(clientId, studio.id, clientName, phoneNorm, igScopedId, retentionExpiry)
         .run();
@@ -1153,16 +1236,23 @@ async function executeToolCall(params: {
     });
 
     const appointmentId = crypto.randomUUID();
-    const manageToken = crypto.randomUUID().replace(/-/g, "");
+    const manageToken = generateToken(24);
     const noteText =
       typeof args.notes === "string" && args.notes.trim()
         ? args.notes.trim().slice(0, 300)
         : null;
 
-    await env.DB.prepare(
+    const insRes = await env.DB.prepare(
       `INSERT INTO appointments
        (id, studio_id, client_id, service_id, starts_at, ends_at, price_cents, source, status, manage_token, notes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'booked', ?, ?)`
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'booked', ?, ?
+       WHERE NOT EXISTS (
+         SELECT 1 FROM appointments a2
+         WHERE a2.studio_id = ?
+           AND a2.status NOT IN ('cancelled_early', 'no_show', 'rescheduled')
+           AND a2.starts_at < ?
+           AND a2.ends_at > ?
+       )`
     )
       .bind(
         appointmentId,
@@ -1174,9 +1264,16 @@ async function executeToolCall(params: {
         service.price_cents,
         channel === "instagram" ? "instagram_ai" : "ai_sim",
         manageToken,
-        noteText
+        noteText,
+        studio.id,
+        matchedSlot.ends_at,
+        matchedSlot.starts_at
       )
       .run();
+
+    if ((insRes.meta?.changes ?? 1) === 0) {
+      return { ok: false, error: "Lo slot richiesto è appena stato prenotato." };
+    }
 
     params.onBooked({
       appointmentId,

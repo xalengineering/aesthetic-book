@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { handleIncomingStudioMessage } from "../src/server/ai/agent";
 import { isWithinInstagram24hWindow } from "../src/server/instagram/client";
 import { app } from "../src/server/index";
@@ -294,67 +294,73 @@ describe("Agente AI Nina & Instagram Messaging (Milestone 2)", () => {
   });
 
   it("rivela l'indirizzo dello studio su /api/public/manage/:token solo dopo conferma", async () => {
-    let currentStatus = "booked";
-    const db = {
-      prepare() {
-        return {
-          bind() {
-            return {
-              async first<T = Record<string, unknown>>() {
-                return {
-                  id: "appt-1",
-                  studio_id: "studio-1",
-                  client_id: "client-1",
-                  service_id: "srv-1",
-                  starts_at: "2026-12-01T10:00:00.000Z",
-                  ends_at: "2026-12-01T11:15:00.000Z",
-                  status: currentStatus,
-                  manage_token: "tok-123",
-                  client_name: "Giulia",
-                  studio_name: "Lashesmakerkia_sassuolo",
-                  studio_slug: "lashesmakerkia-sassuolo",
-                  timezone: "Europe/Rome",
-                  opening_hours_json: "{}",
-                  booking_rules_json: "{}",
-                  studio_address: "Via Emilia 12, Sassuolo (MO)",
-                  studio_address_notes: "Scala B, citofono Rossi",
-                  service_name: "Laminazione Ciglia",
-                  duration_minutes: 75,
-                } as T;
-              },
-            };
-          },
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T10:00:00.000Z"));
+    try {
+      let currentStatus = "booked";
+      const db = {
+        prepare() {
+          return {
+            bind() {
+              return {
+                async first<T = Record<string, unknown>>() {
+                  return {
+                    id: "appt-1",
+                    studio_id: "studio-1",
+                    client_id: "client-1",
+                    service_id: "srv-1",
+                    starts_at: "2026-12-01T10:00:00.000Z",
+                    ends_at: "2026-12-01T11:15:00.000Z",
+                    status: currentStatus,
+                    manage_token: "tok-123",
+                    client_name: "Giulia",
+                    studio_name: "Lashesmakerkia_sassuolo",
+                    studio_slug: "lashesmakerkia-sassuolo",
+                    timezone: "Europe/Rome",
+                    opening_hours_json: "{}",
+                    booking_rules_json: "{}",
+                    studio_address: "Via Emilia 12, Sassuolo (MO)",
+                    studio_address_notes: "Scala B, citofono Rossi",
+                    service_name: "Laminazione Ciglia",
+                    duration_minutes: 75,
+                  } as T;
+                },
+              };
+            },
+          };
+        },
+      } as unknown as D1Database;
+
+      const env = { DB: db } as AppBindings;
+
+      const beforeConfirm = await app.request("http://localhost/api/public/manage/tok-123", {}, env);
+      expect(beforeConfirm.status).toBe(200);
+      const beforeJson = (await beforeConfirm.json()) as {
+        appointment: {
+          studio_address: string | null;
+          studio_address_notes: string | null;
+          has_studio_address: boolean;
         };
-      },
-    } as unknown as D1Database;
-
-    const env = { DB: db } as AppBindings;
-
-    const beforeConfirm = await app.request("http://localhost/api/public/manage/tok-123", {}, env);
-    expect(beforeConfirm.status).toBe(200);
-    const beforeJson = (await beforeConfirm.json()) as {
-      appointment: {
-        studio_address: string | null;
-        studio_address_notes: string | null;
-        has_studio_address: boolean;
       };
-    };
-    expect(beforeJson.appointment.studio_address).toBeNull();
-    expect(beforeJson.appointment.studio_address_notes).toBeNull();
-    expect(beforeJson.appointment.has_studio_address).toBe(true);
+      expect(beforeJson.appointment.studio_address).toBeNull();
+      expect(beforeJson.appointment.studio_address_notes).toBeNull();
+      expect(beforeJson.appointment.has_studio_address).toBe(true);
 
-    currentStatus = "confirmed";
-    const afterConfirm = await app.request("http://localhost/api/public/manage/tok-123", {}, env);
-    expect(afterConfirm.status).toBe(200);
-    const afterJson = (await afterConfirm.json()) as {
-      appointment: {
-        studio_address: string | null;
-        studio_address_notes: string | null;
-        has_studio_address: boolean;
+      currentStatus = "confirmed";
+      const afterConfirm = await app.request("http://localhost/api/public/manage/tok-123", {}, env);
+      expect(afterConfirm.status).toBe(200);
+      const afterJson = (await afterConfirm.json()) as {
+        appointment: {
+          studio_address: string | null;
+          studio_address_notes: string | null;
+          has_studio_address: boolean;
+        };
       };
-    };
-    expect(afterJson.appointment.studio_address).toBe("Via Emilia 12, Sassuolo (MO)");
-    expect(afterJson.appointment.studio_address_notes).toBe("Scala B, citofono Rossi");
-    expect(afterJson.appointment.has_studio_address).toBe(true);
+      expect(afterJson.appointment.studio_address).toBe("Via Emilia 12, Sassuolo (MO)");
+      expect(afterJson.appointment.studio_address_notes).toBe("Scala B, citofono Rossi");
+      expect(afterJson.appointment.has_studio_address).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

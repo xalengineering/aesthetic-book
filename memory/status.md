@@ -1,12 +1,12 @@
 # Stato del Progetto — Aesthetic-Book
 
-**Fase corrente:** `Pilota Sassuolo — Milestone 0, 1 e 2 LIVE + Compliance GDPR v2.0 + Admin Invite-Only & Cybersecurity Hardening (pronto per review diff & deploy)`  
-**Ultimo aggiornamento:** `2026-12-01`  
+**Fase corrente:** `Pilota Sassuolo — Milestone 0, 1 e 2 LIVE + Compliance GDPR v2.0 + Cybersecurity Hardening Wave 1 & Wave 2 DEPLOYATO su https://aesthetic-book.com`  
+**Ultimo aggiornamento:** `2026-12-06`  
 **URL Live (Dominio dedicato `aesthetic-book.com`):** `https://aesthetic-book.com` (`workersDev: false` configurato localmente per il prossimo deploy)  
 **In attesa di (*Waiting on*):**
-1. **Revisione diff locale + migrazione D1 (`0005` + `0006`) e deploy Cloudflare** (incluso setup di `PLATFORM_ADMIN_SECRET` e ri-login one-shot sui dispositivi già collegati per il passaggio a sessioni `SHA-256` / `__Host-ab_session`).
+1. Ri-login one-shot della sorella su `https://aesthetic-book.com` (per il passaggio a sessioni `SHA-256` / `__Host-ab_session`) e verifica accesso admin (`/admin`) con il nuovo `PLATFORM_ADMIN_SECRET`.
 2. Completamento ultimi dettagli studio pilota `Lashesmakerkia_sassuolo` (`owner_alert_whatsapp`, `Ultimo orario prenotabile = 18:00`, attivazione **Notifiche Push PWA** da *Studio*, test live di **Nina** nel tab **Inbox → Prova Nina**).
-3. Apertura Partita IVA + **Meta Business Verification** + segreti (`GEMINI_API_KEY`, `WA_*`, `IG_*`) per abilitare l'invio reale su WhatsApp Cloud API e Instagram Messaging API.
+3. Apertura Partita IVA + **Meta Business Verification** + segreti reali (`WA_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_APP_SECRET`, `IG_ACCESS_TOKEN`, `IG_APP_SECRET`, `IG_VERIFY_TOKEN`, `GEMINI_API_KEY`) per abilitare l'invio reale su WhatsApp Cloud API e Instagram Messaging API.
 
 ---
 
@@ -17,17 +17,18 @@
 - **Milestone 2 (Assistente AI "Nina" + Instagram Messaging + Inbox PWA) + Invite-Only & Console Admin (`/admin`):**
   - Agente AI "Nina" (`@google/genai`) + Guardrail sanitario/reclami pre-LLM (`DEC-007`) + Webhook Instagram 24h + Inbox PWA & Simulatore.
   - Registrazione **Invite-Only** con lista d'attesa pubblica (`/api/waitlist`) e console **Platform Admin** (`/admin`, `/api/admin/*`) per generare codici invito e approvare lead.
-- **Cybersecurity Audit & Hardening completo (2026-11-27 — 12/12 finding chiusi) + Aggiornamenti Inbox/Booking/Calendar (2026-11-30 / 2026-12-01 — 51/51 test Vitest verdi):**
-  - Fail-closed su `/api/cron/*` e `/api/webhooks/*`, hashing `SHA-256` dei token sessione in D1 + cookie `__Host-`, CSRF (`Sec-Fetch-Site`/`Origin`/`Content-Type`), rate limiting su D1 (`rate_limits`) e audit log (`security_audit_logs`, `0006_security_hardening.sql`).
-  - Validazione binaria magic bytes + CSP sandbox sulle foto clienti, allowlist anti-SSRF su Web Push, vincolo `UNIQUE` cross-tenant su `ig_account_id`, blocco double-booking/servizi inattivi/spam disdette, `public/_headers` con CSP per la SPA statica, `workersDev: false` e hardening OWASP ASI Top 10 su Nina (anti-offuscamento guardrail, blocco prompt injection, output URL sanitizer, circuit breaker mensile).
-  - Eliminazione singola conversazione (`DELETE /api/inbox/:id`) e pulizia simulatore (`DELETE /api/inbox/simulator`) in Inbox + miglioramenti responsive mobile, link rapido `Invia WhatsApp` (`wa.me`) in `CalendarPage.tsx`, regole `min_advance_hours`/`max_advance_days`, `closure_label` e consensi GDPR separati in `PublicBookingPage.tsx`.
+- **Cybersecurity Audit & Hardening Wave 1 (2026-11-27 — 12/12 finding `SEC-01`..`SEC-12`) + Wave 2 & Differential Review (2026-12-06 — 9/9 rischi `RISK-01`..`RISK-09`):**
+  - Installate le skill `security-audit` e `differential-review` e abilitato il plugin SonarQube; applicata localmente `migrations/0007_wave2_security_hardening.sql` (`reminder_wamid`, `admin_session_revocations`, `webhook_dedup`).
+  - Chiusi i 9 rischi Wave 2: anti-flood WhatsApp/reply su chat `ai_paused` + rate-limit `owner_wa_alert`, isolamento 2-turn prompt injection (`flagged_category IS NULL`) + rate limit `ai_sender` + max 1 booking/turno + sanitizer URL scheme-less, dedup webhook WhatsApp/IG + binding `reminder_wamid` senza fallback cross-studio + protezione `wa_reminder_opt_out` + filtro consenso & rimborso quota cron, rate limiter atomico `RETURNING` e guardia atomica overlap `WHERE NOT EXISTS`, revoca sessioni admin (`SameSite=Strict`) + blocco segreti placeholder (`503`), `bodyLimit` 64KB/256KB/600KB + CSRF `X-Requested-With: AestheticBook` su cookie HTTPS, TTL 3 giorni `/m/:token` (`410`), blocco `\` in `public/sw.js`, mascheramento errori Graph API IG e immagine CI `node:22-bookworm`.
+  - Aggiunta suite `tests/security-wave2.test.ts` (7 test) → **58/58 test Vitest verdi (13/13 file)**, `tsc --noEmit` 0 errori, `vite build` verde, `npm audit --audit-level=moderate` 0 vulnerabilità.
+  - **Deploy & Migrazione Remota (2026-12-06):** applicate migrazioni D1 remote (`0007_wave2_security_hardening.sql`), ruotati segreti su Cloudflare (`CRON_SECRET`, `PLATFORM_ADMIN_SECRET`) e deployato Worker + PWA su `https://aesthetic-book.com` (Version ID `1fe72b72-be76-46f3-928f-12b1b2585a90`, verificati `/api/health` 200 e header CSP/HSTS/nosniff/DENY).
 
 ---
 
 ## Prossime 3 Azioni Immediate
-1. **Rivedere il diff locale e lanciare migrazioni + deploy:** eseguire `npm run db:migrate:remote` (applica `0005` e `0006`), impostare `PLATFORM_ADMIN_SECRET` e lanciare `npm run deploy`.
-2. **Far rifare il login alla sorella su `https://aesthetic-book.com` e testare `/inbox` → "Prova Nina":** verificare `Ultimo orario prenotabile = 18:00` e attivare **Notifiche Push PWA**.
-3. **Appena pronta la P.IVA:** completare *Meta Business Verification* per configurare `WA_APP_SECRET`, `WA_VERIFY_TOKEN`, `IG_APP_SECRET`, `IG_VERIFY_TOKEN` e `GEMINI_API_KEY`.
+1. **Far rifare il login alla sorella su `https://aesthetic-book.com` e verificare `/admin`:** testare il nuovo `PLATFORM_ADMIN_SECRET` e verificare `/inbox` → "Prova Nina".
+2. **Completare setup studio pilota in app:** verificare `Ultimo orario prenotabile = 18:00`, impostare `owner_alert_whatsapp` e attivare **Notifiche Push PWA**.
+3. **Appena pronta la P.IVA:** completare *Meta Business Verification* per configurare `WA_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_APP_SECRET`, `IG_ACCESS_TOKEN`, `IG_APP_SECRET`, `IG_VERIFY_TOKEN` e `GEMINI_API_KEY`.
 
 ---
 

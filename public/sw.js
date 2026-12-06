@@ -33,10 +33,22 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const rawUrl = event.notification.data && event.notification.data.url;
-  const targetUrl =
-    typeof rawUrl === "string" && rawUrl.startsWith("/") && !rawUrl.startsWith("//")
-      ? rawUrl
-      : "/calendar";
+  let targetUrl = "/calendar";
+  if (
+    typeof rawUrl === "string" &&
+    rawUrl.startsWith("/") &&
+    !rawUrl.startsWith("//") &&
+    !rawUrl.includes("\\")
+  ) {
+    try {
+      const parsed = new URL(rawUrl, self.location.origin);
+      if (parsed.origin === self.location.origin) {
+        targetUrl = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+    } catch {
+      targetUrl = "/calendar";
+    }
+  }
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
       for (const client of clientList) {
