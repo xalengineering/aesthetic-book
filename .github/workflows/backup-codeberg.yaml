@@ -30,8 +30,10 @@ jobs:
         run: |
           set -euo pipefail
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$CODEBERG_SSH_KEY" > ~/.ssh/codeberg_backup
+          # tr -d '\r': tollera chiavi incollate con fine riga Windows (CRLF)
+          printf '%s\n' "$CODEBERG_SSH_KEY" | tr -d '\r' > ~/.ssh/codeberg_backup
           chmod 600 ~/.ssh/codeberg_backup
+          ssh-keygen -y -f ~/.ssh/codeberg_backup > /dev/null || { echo "::error::CODEBERG_SSH_KEY non e' una chiave privata valida"; exit 1; }
           printf '%s\n' "$CODEBERG_HOST_KEY" > ~/.ssh/known_hosts
           cat > ~/.ssh/config <<'EOF'
           Host codeberg.org
@@ -58,8 +60,13 @@ jobs:
           cd repo.git
           git remote add codeberg "$CODEBERG_URL"
           refspecs=('+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*')
-          out="$(git push --dry-run --prune codeberg "${refspecs[@]}" 2>&1)"
+          rc=0
+          out="$(git push --dry-run --prune codeberg "${refspecs[@]}" 2>&1)" || rc=$?
           echo "$out"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::git push --dry-run fallito (exit $rc), vedi output sopra"
+            exit "$rc"
+          fi
           if echo "$out" | grep -q 'Everything up-to-date'; then
             echo "No changes since last backup, nothing to push."
             exit 0
