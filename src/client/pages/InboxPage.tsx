@@ -242,26 +242,26 @@ export default function InboxPage({ studio }: Props) {
     <div className="space-y-4 min-w-0 max-w-full">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold text-slate-900">
+          <h1 className="font-display text-[clamp(28px,4vw,40px)] font-semibold leading-tight tracking-tight text-ink">
             Inbox & Assistente {studio.assistant_name}
           </h1>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-muted">
             Gestisci chat Instagram, escalation prioritarie e prova {studio.assistant_name} dal vivo
           </p>
         </div>
 
-        <div className="flex w-full sm:w-auto rounded-xl border border-slate-200 bg-white p-1">
+        <div className="flex w-full sm:w-auto rounded-card border border-line bg-card p-1">
           <button
             type="button"
             onClick={() => setTab("inbox")}
-            className={`flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-              tab === "inbox" ? "bg-rose-600 text-white" : "text-slate-600 hover:text-slate-900"
+            className={`min-h-11 flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 rounded-button px-3 py-1.5 text-sm font-medium transition ${
+              tab === "inbox" ? "bg-primary text-white" : "text-muted hover:text-ink"
             }`}
           >
             <MessageCircle className="h-4 w-4" />
             Chat & Escalation
             {escalationCount > 0 && (
-              <span className="ml-1 rounded-full bg-amber-300 px-1.5 py-0.5 text-[10px] font-bold text-slate-900">
+              <span className="ml-1 rounded-full bg-warning-bg px-1.5 py-0.5 text-[10px] font-bold text-ink">
                 {escalationCount}
               </span>
             )}
@@ -269,10 +269,10 @@ export default function InboxPage({ studio }: Props) {
           <button
             type="button"
             onClick={() => setTab("simulator")}
-            className={`flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+            className={`min-h-11 flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 rounded-button px-3 py-1.5 text-sm font-medium transition ${
               tab === "simulator"
-                ? "bg-rose-600 text-white"
-                : "text-slate-600 hover:text-slate-900"
+                ? "bg-primary text-white"
+                : "text-muted hover:text-ink"
             }`}
           >
             <Sparkles className="h-4 w-4" />
@@ -282,20 +282,20 @@ export default function InboxPage({ studio }: Props) {
       </div>
 
       {tab === "simulator" ? (
-        <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="min-w-0 overflow-hidden rounded-card border border-line bg-card p-4 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-ink">
                 Simulatore DM in tempo reale
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 Usa il tuo vero listino ({studio.name}) e gli orari configurati in Studio.
               </p>
             </div>
             <button
               type="button"
               onClick={resetSimulation}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              className="min-h-11 inline-flex items-center gap-1.5 rounded-button border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-neutral-bg"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Ricomincia simulazione
@@ -309,18 +309,18 @@ export default function InboxPage({ studio }: Props) {
                 type="button"
                 disabled={simLoading}
                 onClick={() => sendSimulatedMessage(prompt)}
-                className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+                className="min-h-11 rounded-full border border-nude bg-blush px-3 py-1.5 text-xs font-medium text-primary hover:bg-blush disabled:opacity-50"
               >
                 {prompt}
               </button>
             ))}
           </div>
 
-          <div className="min-h-[260px] max-h-[420px] overflow-y-auto rounded-xl bg-slate-50 p-3 space-y-3">
+          <div className="min-h-[260px] max-h-[420px] overflow-y-auto rounded-card bg-neutral-bg p-3 space-y-3">
             {simMessages.length === 0 ? (
-              <div className="flex h-48 flex-col items-center justify-center text-center text-slate-400">
-                <Bot className="h-8 w-8 mb-2 text-rose-400" />
-                <p className="text-sm font-medium text-slate-600">
+              <div className="flex h-48 flex-col items-center justify-center text-center text-muted">
+                <Bot className="h-8 w-8 mb-2 text-nude" />
+                <p className="text-sm font-medium text-muted">
                   Scrivi come una cliente su Instagram per testare {studio.assistant_name}
                 </p>
                 <p className="text-xs mt-1">
@@ -335,7 +335,7 @@ export default function InboxPage({ studio }: Props) {
                     msg.sender === "client" ? "items-end" : "items-start"
                   }`}
                 >
-                  <span className="mb-1 text-[10px] font-medium text-slate-500">
+                  <span className="mb-1 text-[10px] font-medium text-muted">
                     {msg.sender === "client"
                       ? "Cliente (tu)"
                       : msg.sender === "system"
@@ -343,29 +343,29 @@ export default function InboxPage({ studio }: Props) {
                       : `${studio.assistant_name} (Assistente AI)`}
                   </span>
                   <div
-                    className={`max-w-[85%] whitespace-pre-line break-words [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2.5 text-sm ${
+                    className={`max-w-[85%] whitespace-pre-line break-words [overflow-wrap:anywhere] rounded-card px-3.5 py-2.5 text-sm ${
                       msg.sender === "client"
-                        ? "bg-slate-900 text-white"
+                        ? "bg-ink text-white"
                         : msg.sender === "system"
-                        ? "border border-red-200 bg-red-50 text-red-900"
-                        : "border border-rose-200 bg-white text-slate-800 shadow-sm"
+                        ? "border border-danger/30 bg-danger-bg text-danger"
+                        : "border border-nude bg-card text-ink shadow-sm"
                     }`}
                   >
                     {msg.body}
                   </div>
                   {msg.escalated && (
-                    <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-red-700">
+                    <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-danger">
                       <AlertTriangle className="h-3.5 w-3.5" />
                       AI messa in pausa automaticamente & titolare avvisata
                     </span>
                   )}
                   {msg.bookingCreated && (
-                    <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                    <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-success">
                       Appuntamento creato in Agenda: {msg.bookingCreated.serviceName}
                     </span>
                   )}
                   {msg.usedFallback && (
-                    <span className="mt-0.5 text-[10px] text-slate-400">
+                    <span className="mt-0.5 text-[10px] text-muted">
                       Risposta generata in modalità listino locale (senza chiave Gemini attiva)
                     </span>
                   )}
@@ -375,7 +375,7 @@ export default function InboxPage({ studio }: Props) {
           </div>
 
           {simError && (
-            <p className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">{simError}</p>
+            <p className="rounded-card bg-danger-bg px-3 py-2 text-xs text-danger">{simError}</p>
           )}
 
           <form
@@ -390,12 +390,12 @@ export default function InboxPage({ studio }: Props) {
               value={simInput}
               onChange={(e) => setSimInput(e.target.value)}
               placeholder={`Scrivi un DM a ${studio.assistant_name}...`}
-              className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:border-rose-500 focus:outline-none"
+              className="min-w-0 flex-1 rounded-input border border-field px-3.5 py-2 text-sm focus:border-primary focus:outline-none min-h-[46px]"
             />
             <button
               type="submit"
               disabled={simLoading || !simInput.trim()}
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
               {simLoading ? "..." : "Invia"}
@@ -405,9 +405,9 @@ export default function InboxPage({ studio }: Props) {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-12 min-w-0">
           {/* Lista conversazioni */}
-          <div className="md:col-span-5 min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm space-y-2">
+          <div className="md:col-span-5 min-w-0 overflow-hidden rounded-card border border-line bg-card p-3 shadow-sm space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1">
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
                 Conversazioni ({conversations.length})
               </h2>
               <div className="flex items-center gap-2">
@@ -418,14 +418,14 @@ export default function InboxPage({ studio }: Props) {
                         type="button"
                         disabled={clearingSim}
                         onClick={handleClearSimulator}
-                        className="rounded-lg bg-red-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                        className="min-h-11 rounded-button bg-danger px-2 py-1 text-[11px] font-semibold text-white hover:bg-danger disabled:opacity-50"
                       >
                         {clearingSim ? "..." : "Conferma"}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmClearSim(false)}
-                        className="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                        className="min-h-11 rounded-button border border-line px-2 py-1 text-[11px] font-medium text-muted hover:bg-neutral-bg"
                       >
                         Annulla
                       </button>
@@ -434,7 +434,7 @@ export default function InboxPage({ studio }: Props) {
                     <button
                       type="button"
                       onClick={() => setConfirmClearSim(true)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-red-600"
+                      className="min-h-11 min-w-11 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-danger"
                       title="Elimina tutte le chat di prova del simulatore"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -444,7 +444,7 @@ export default function InboxPage({ studio }: Props) {
                 <button
                   type="button"
                   onClick={() => loadConversations(true)}
-                  className="text-xs font-medium text-rose-600 hover:underline"
+                  className="min-h-11 min-w-11 text-xs font-medium text-primary hover:underline"
                 >
                   Aggiorna
                 </button>
@@ -452,16 +452,16 @@ export default function InboxPage({ studio }: Props) {
             </div>
 
             {loadingInbox && conversations.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-400">Caricamento chat...</p>
+              <p className="py-8 text-center text-xs text-muted">Caricamento chat...</p>
             ) : conversations.length === 0 ? (
               <div className="py-8 text-center space-y-2">
-                <MessageCircle className="mx-auto h-7 w-7 text-slate-300" />
-                <p className="text-xs text-slate-500">
+                <MessageCircle className="mx-auto h-7 w-7 text-muted" />
+                <p className="text-xs text-muted">
                   Nessuna chat ancora. Usa il tab{" "}
                   <button
                     type="button"
                     onClick={() => setTab("simulator")}
-                    className="font-semibold text-rose-600 underline"
+                    className="min-h-11 min-w-11 font-semibold text-primary underline"
                   >
                     Prova {studio.assistant_name}
                   </button>{" "}
@@ -478,36 +478,36 @@ export default function InboxPage({ studio }: Props) {
                       key={conv.id}
                       type="button"
                       onClick={() => loadThread(conv.id)}
-                      className={`w-full min-w-0 overflow-hidden rounded-xl border p-2.5 text-left transition ${
+                      className={`min-h-11 min-w-11 w-full min-w-0 overflow-hidden rounded-button border p-2.5 text-left transition ${
                         isSelected
-                          ? "border-rose-300 bg-rose-50/70"
-                          : "border-slate-100 hover:bg-slate-50"
+                          ? "border-nude bg-blush"
+                          : "border-line hover:bg-neutral-bg"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-semibold text-slate-900">
+                        <span className="truncate text-sm font-semibold text-ink">
                           {conv.client_name || conv.external_user_id}
                         </span>
-                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                        <span className="shrink-0 rounded-full bg-neutral-bg px-2 py-0.5 text-[10px] font-medium text-muted">
                           {channelLabel(conv.channel)}
                         </span>
                       </div>
-                      <p className="mt-1 truncate text-xs text-slate-500">
+                      <p className="mt-1 truncate text-xs text-muted">
                         {conv.last_message_body || "Nessun messaggio"}
                       </p>
                       <div className="mt-1.5 flex items-center gap-1.5">
                         {isEscalated ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-danger-bg px-2 py-0.5 text-[10px] font-semibold text-danger">
                             <AlertTriangle className="h-3 w-3" />
                             Richiede attenzione
                           </span>
                         ) : conv.ai_paused === 1 ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 text-[10px] font-semibold text-warning">
                             <PauseCircle className="h-3 w-3" />
                             AI in pausa
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-success-bg px-2 py-0.5 text-[10px] font-semibold text-success">
                             <Bot className="h-3 w-3" />
                             {studio.assistant_name} attiva
                           </span>
@@ -521,25 +521,25 @@ export default function InboxPage({ studio }: Props) {
           </div>
 
           {/* Dettaglio thread */}
-          <div className="md:col-span-7 min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col min-h-[420px]">
+          <div className="md:col-span-7 min-w-0 overflow-hidden rounded-card border border-line bg-card p-4 shadow-sm flex flex-col min-h-[420px]">
             {inboxError && (
-              <p className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
+              <p className="mb-3 rounded-card bg-danger-bg px-3 py-2 text-xs text-danger">
                 {inboxError}
               </p>
             )}
 
             {!selectedConv ? (
-              <div className="flex flex-1 items-center justify-center text-xs text-slate-400">
+              <div className="flex flex-1 items-center justify-center text-xs text-muted">
                 Seleziona una conversazione per leggere i messaggi e gestire {studio.assistant_name}.
               </div>
             ) : (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-sm font-bold text-slate-900">
+                    <h3 className="truncate text-sm font-bold text-ink">
                       {selectedConv.client_name || selectedConv.external_user_id}
                     </h3>
-                    <p className="truncate text-[11px] text-slate-500">
+                    <p className="truncate text-[11px] text-muted">
                       {channelLabel(selectedConv.channel)} • ID {selectedConv.external_user_id}
                     </p>
                   </div>
@@ -547,10 +547,10 @@ export default function InboxPage({ studio }: Props) {
                     <button
                       type="button"
                       onClick={handleToggleAi}
-                      className={`shrink-0 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                      className={`min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button px-3 py-1.5 text-xs font-semibold transition ${
                         selectedConv.ai_paused === 1
-                          ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                          : "border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                          ? "bg-success text-white hover:bg-success"
+                          : "border border-warning/30 bg-warning-bg text-warning hover:bg-warning-bg"
                       }`}
                     >
                       {selectedConv.ai_paused === 1 ? (
@@ -571,7 +571,7 @@ export default function InboxPage({ studio }: Props) {
                           type="button"
                           disabled={deletingId === selectedConv.id}
                           onClick={() => handleDeleteConversation(selectedConv.id)}
-                          className="shrink-0 inline-flex items-center gap-1 rounded-xl bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                          className="min-h-11 shrink-0 inline-flex items-center gap-1 rounded-button bg-danger px-3 py-1.5 text-xs font-semibold text-white hover:bg-danger disabled:opacity-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           {deletingId === selectedConv.id ? "Elimino..." : "Conferma elimina"}
@@ -579,7 +579,7 @@ export default function InboxPage({ studio }: Props) {
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="shrink-0 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                          className="min-h-11 shrink-0 rounded-button border border-line px-2.5 py-1.5 text-xs font-medium text-muted hover:bg-neutral-bg"
                         >
                           Annulla
                         </button>
@@ -588,7 +588,7 @@ export default function InboxPage({ studio }: Props) {
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(selectedConv.id)}
-                        className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 transition"
+                        className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button border border-danger/30 bg-danger-bg px-3 py-1.5 text-xs font-semibold text-danger hover:bg-danger-bg transition"
                         title="Elimina questa conversazione"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -599,7 +599,7 @@ export default function InboxPage({ studio }: Props) {
                 </div>
 
                 {selectedConv.escalation_reason && (
-                  <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  <div className="mt-3 flex items-start gap-2 rounded-card border border-danger/30 bg-danger-bg px-3 py-2 text-xs text-danger">
                     <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                     <div className="min-w-0 break-words [overflow-wrap:anywhere]">
                       <strong>Escalation attiva:</strong> {selectedConv.escalation_reason}
@@ -607,7 +607,7 @@ export default function InboxPage({ studio }: Props) {
                   </div>
                 )}
 
-                <div className="my-3 flex-1 max-h-[340px] overflow-y-auto space-y-2.5 rounded-xl bg-slate-50 p-3">
+                <div className="my-3 flex-1 max-h-[340px] overflow-y-auto space-y-2.5 rounded-card bg-neutral-bg p-3">
                   {messages.map((m) => (
                     <div
                       key={m.id}
@@ -615,9 +615,9 @@ export default function InboxPage({ studio }: Props) {
                         m.sender === "client" ? "items-start" : "items-end"
                       }`}
                     >
-                      <span className="mb-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-slate-500">
+                      <span className="mb-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-muted">
                         {m.sender === "client" && <User className="h-3 w-3" />}
-                        {m.sender === "ai" && <Bot className="h-3 w-3 text-rose-500" />}
+                        {m.sender === "ai" && <Bot className="h-3 w-3 text-primary" />}
                         {m.sender === "client"
                           ? "Cliente"
                           : m.sender === "ai"
@@ -627,14 +627,14 @@ export default function InboxPage({ studio }: Props) {
                           : "Sistema"}
                       </span>
                       <div
-                        className={`max-w-[85%] whitespace-pre-line break-words [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2 text-sm ${
+                        className={`max-w-[85%] whitespace-pre-line break-words [overflow-wrap:anywhere] rounded-card px-3.5 py-2 text-sm ${
                           m.sender === "client"
-                            ? "border border-slate-200 bg-white text-slate-800"
+                            ? "border border-line bg-card text-ink"
                             : m.sender === "owner"
-                            ? "bg-slate-900 text-white"
+                            ? "bg-ink text-white"
                             : m.sender === "system"
-                            ? "border border-red-200 bg-red-50 text-red-900"
-                            : "border border-rose-200 bg-rose-50 text-slate-900"
+                            ? "border border-danger/30 bg-danger-bg text-danger"
+                            : "border border-nude bg-blush text-ink"
                         }`}
                       >
                         {m.body}
@@ -644,7 +644,7 @@ export default function InboxPage({ studio }: Props) {
                 </div>
 
                 {selectedConv.channel === "instagram" && !within24h && (
-                  <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+                  <p className="mb-2 rounded-card bg-warning-bg px-3 py-2 text-[11px] text-warning">
                     Finestra 24h Meta Instagram scaduta: non è consentito inviare nuovi DM finché la cliente non scrive di nuovo.
                   </p>
                 )}
@@ -656,7 +656,7 @@ export default function InboxPage({ studio }: Props) {
                     onChange={(e) => setReplyText(e.target.value)}
                     disabled={selectedConv.channel === "instagram" && !within24h}
                     placeholder="Rispondi manualmente (mette in pausa l'AI per 2 ore)..."
-                    className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-rose-500 focus:outline-none disabled:bg-slate-100"
+                    className="min-w-0 flex-1 rounded-input border border-field px-3 py-2 text-sm focus:border-primary focus:outline-none disabled:bg-neutral-bg min-h-[46px]"
                   />
                   <button
                     type="submit"
@@ -665,7 +665,7 @@ export default function InboxPage({ studio }: Props) {
                       !replyText.trim() ||
                       (selectedConv.channel === "instagram" && !within24h)
                     }
-                    className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                    className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button bg-ink px-4 py-2 text-sm font-semibold text-white hover:bg-ink disabled:opacity-50"
                   >
                     <Send className="h-4 w-4" />
                     Invia

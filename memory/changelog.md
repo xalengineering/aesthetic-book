@@ -4,6 +4,21 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-12-08 — Restyling "Soft Beauty": Fase 0 (asset & token) completata
+- Creato `PLAN_VISUALS.md` e design system `design-system/aesthetic-book/` (MASTER.md, tokens.css/json) con la skill `ui-ux-pro-max` (Python 3.12 installato).
+- Fase 0: token Tailwind v4 (`@theme`) in `src/client/index.css`, font self-hosted (`@fontsource-variable/inter` + `playfair-display`), logo ottimizzati in `public/brand/` (mark, full, icone PWA 192/512), `manifest.json`/`index.html`/`sw.js` aggiornati (theme `#92576A`), rimosso `public/icon.svg`. `tsc` e `vite build` verdi. - Fase 1: creati i componenti condivisi in `src/client/components/ui/` (`Button`, `Card`, `TextField/SelectField/TextAreaField`, `Tag`, `Tabs/SegmentedControl`, `EmptyState`, `Metric/Progress`, `PageHeader`, `cx`, barrel `index.ts`); non ancora usati dalle pagine. `tsc` e build verdi. Fasi 2–4 (shell, pagine) da fare.
+- Fase 2: nuovo `src/client/components/AppShell.tsx` (header con logo-mark + wordmark + "Link Bio IG" + logout, sidebar 220px ≥701px, bottom-nav ≤700px con safe-area); `App.tsx` ora lo usa (routing/logica invariati). `tsc`, build e 58/58 test verdi. Fasi 3–4 (pagine) da fare.
+- Fase 3: tutte le pagine (`Auth`, `PublicBooking`, `ManageAppointment`, `Calendar`, `Clients`, `Finance`, `Inbox`, `Settings`, `Admin`, `PrivacyPolicy`) migrate ai token "Soft Beauty" (script: ~1000 sostituzioni `stone/rose/red/emerald/amber/slate` → `ink/muted/line/primary/blush/danger/success/warning`, `rounded-xl/lg` → `rounded-card/input`, h1 in Playfair); `PageHeader` su Agenda/Clienti/Entrate/Studio; logo completo in Accesso e logo-mark nella prenotazione pubblica. `tsc`, build e 58/58 test verdi; **nessun controllo visivo in browser ancora eseguito**. Restano: rifinitura (bottoni piccoli `text-xs` <44px, uso dei componenti `ui/` al posto delle classi inline) e Fase 4.
+- Rifinitura (2026-12-08): 80 bottoni con `min-h-11` (+`min-w-11` se icon-only) e raggio 10px, 65 campi form con `min-h-[46px]`/`border-field`/`rounded-input`, `cursor:pointer` globale (Tailwind v4 lo toglie ai bottoni), h1 in Playfair semibold, icona Admin in `primary-strong`. Audit contrasto token: tutte le coppie ≥4.5:1 tranne `nude` su `primary` (3.67) e `muted` su `line` (4.22), da evitare. `tsc`, build, 58/58 test verdi; ancora nessun controllo visivo in browser.
+
+---
+
+## 2026-12-07 — Inizializzazione Meta Business Portfolio & Attivazione e-SIM WhatsApp Centrale (`+393534369059`)
+
+- **Meta Business Portfolio:** inizializzato da Chiara e Gino su Meta Business Suite (`business_id: 1405483724788231`).
+- **e-SIM dedicata WhatsApp Cloud API (`DEC-010`):** attivata sul numero **`+393534369059`** (numero "vergine" centrale per promemoria `UTILITY` e alert escalation; promemoria ricarica minima €5 ogni 11 mesi, prossima entro `2027-11-07`).
+- Aggiornati [`memory/status.md`](./status.md), [`memory/decisions.md`](./decisions.md) e [`.agents/startup-context.md`](../.agents/startup-context.md).
+
 ## 2026-12-06 — Wave 2 Cybersecurity Hardening (`RISK-01`..`RISK-09`), Differential Review, Migrazione `0007` & Suite Regressione
 
 - **Audit Wave 2 & Differential Security Review (`security-audit`, `differential-review`, SonarQube):**
@@ -133,3 +148,4 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
   - `docs/02-email-domande-sorella.md` (bozza email pronta da inviare alla sorella)
   - `memory/status.md`, `memory/decisions.md`, `memory/assumptions-and-experiments.md`, `memory/changelog.md`
 - **Stato finale:** Fase `Discovery` attiva. In attesa dell'invio dell'email alla sorella e delle sue risposte reali.
+

@@ -1,0 +1,40 @@
+/* Design Tokens — Aesthetic-Book "Soft Beauty" (riconciliati con i mockup; vedi MASTER.md) */
+:root {
+  --color-primary: #92576A;
+  --color-on-primary: #FFFFFF;
+  --color-primary-strong: #6B2D3E;
+  --color-mauve: #A66D80;
+  --color-nude: #E8CBD3;
+  --color-blush: #F8EDEF;
+  --color-background: #FCFAF8;
+  --color-card: #FFFFFF;
+  --color-foreground: #44343C;
+  --color-muted-foreground: #75636C;
+  --color-border: #E8DDE0;
+  --color-input: #CBB8BF;
+  --color-ring: #92576A;
+  --color-success: #236348;
+  --color-success-bg: #E7F3EB;
+  --color-danger: #A6293A;
+  --color-danger-bg: #FBE8E8;
+  --color-warning: #805315;
+  --color-warning-bg: #FFF3D7;
+  --color-info: #255B80;
+  --color-info-bg: #EAF3FA;
+  --color-neutral: #44343C;
+  --color-neutral-bg: #F2EFEE;
+  --color-whatsapp: #287A59;
+  --font-heading: "Playfair Display", Georgia, serif;
+  --font-body: Inter, system-ui, sans-serif;
+  --radius-card: 16px;
+  --radius-button: 10px;
+  --radius-input: 12px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+  --shadow-card: 0 2px 8px #44343C08;
+}

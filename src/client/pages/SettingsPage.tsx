@@ -9,6 +9,7 @@ import type {
   Studio,
   StudioClosureEntry,
 } from "../../shared/types";
+import { PageHeader } from "../components/ui";
 
 interface Props {
   studio: Studio;
@@ -188,28 +189,29 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
 
   return (
     <div className="space-y-5">
+      <PageHeader eyebrow={`${studio.name} · Pilota`} title="Il tuo studio" description="Profilo, regole agenda e configurazione." />
       {/* Studio Info & Regole */}
       <form
         onSubmit={handleSaveStudio}
-        className="bg-white rounded-2xl border border-stone-200 p-5 space-y-4"
+        className="bg-card rounded-card border border-line p-5 space-y-4"
       >
-        <h2 className="text-base font-bold text-stone-900">Profilo Studio & Regole Agenda</h2>
+        <h2 className="text-base font-bold text-ink">Profilo Studio & Regole Agenda</h2>
 
         <div className="grid sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs text-stone-500 mb-1">Nome studio</label>
+            <label className="block text-xs text-muted mb-1">Nome studio</label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs text-stone-500 mb-1">Categoria scheda clienti</label>
+            <label className="block text-xs text-muted mb-1">Categoria scheda clienti</label>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value as Studio["category"])}
-              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm bg-white"
+              className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm bg-card"
             >
               <option value="lash">Lashmaker / Sopracciglia</option>
               <option value="nail">Onicotecnica / Unghie</option>
@@ -217,76 +219,76 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
             </select>
           </div>
           <div>
-            <label className="block text-xs text-stone-500 mb-1">Nome assistente digitale</label>
+            <label className="block text-xs text-muted mb-1">Nome assistente digitale</label>
             <input
               value={assistantName}
               onChange={(e) => setAssistantName(e.target.value)}
-              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs text-stone-500 mb-1">
+            <label className="block text-xs text-muted mb-1">
               Tuo WhatsApp per alert disdette / escalation
             </label>
             <input
               value={ownerWa}
               onChange={(e) => setOwnerWa(e.target.value)}
               placeholder="+39 333..."
-              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="block text-xs text-stone-500 mb-1">
+            <label className="block text-xs text-muted mb-1">
               Instagram Business Account ID (opzionale, per DM automatici)
             </label>
             <input
               value={igAccountId}
               onChange={(e) => setIgAccountId(e.target.value)}
               placeholder="Es. 17841400000000000"
-              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs text-stone-500 mb-1">
+            <label className="block text-xs text-muted mb-1">
               Indirizzo dello studio (inviato solo dopo conferma)
             </label>
             <input
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder="Es. Via Emilia 12, Sassuolo (MO)"
-              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
             />
           </div>
           <div>
-            <label className="block text-xs text-stone-500 mb-1">
+            <label className="block text-xs text-muted mb-1">
               Citofono / indicazioni di accesso (opzionale)
             </label>
             <input
               value={addressNotes}
               onChange={(e) => setAddressNotes(e.target.value)}
               placeholder="Es. Scala B, citofono Rossi, parcheggio interno"
-              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
             />
           </div>
         </div>
 
         {/* Toggle Regole Opzionali */}
-        <div className="pt-3 border-t border-stone-100 space-y-2.5">
+        <div className="pt-3 border-t border-line space-y-2.5">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-stone-700">Pausa tra appuntamenti (minuti)</span>
+            <span className="text-ink">Pausa tra appuntamenti (minuti)</span>
             <input
               type="number"
               min={0}
               max={120}
               value={rules.pause_minutes}
               onChange={(e) => setRules({ ...rules, pause_minutes: Number(e.target.value) })}
-              className="w-20 rounded-lg border border-stone-200 px-2.5 py-1 text-sm text-right"
+              className="w-20 rounded-input border border-field px-2.5 py-1 text-sm text-right min-h-[46px]"
             />
           </div>
           <div className="flex items-center justify-between gap-3 text-sm">
             <div>
-              <span className="text-stone-700">Ultimo orario prenotabile (opzionale)</span>
-              <p className="text-[11px] text-stone-400">
+              <span className="text-ink">Ultimo orario prenotabile (opzionale)</span>
+              <p className="text-[11px] text-muted">
                 Es. 18:00: blocca prenotazioni dopo quell'ora anche per trattamenti brevi.
               </p>
             </div>
@@ -297,13 +299,13 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                 onChange={(e) =>
                   setRules({ ...rules, last_booking_time: e.target.value || null })
                 }
-                className="rounded-lg border border-stone-200 px-2.5 py-1 text-sm"
+                className="rounded-input border border-field px-2.5 py-1 text-sm min-h-[46px]"
               />
               {rules.last_booking_time && (
                 <button
                   type="button"
                   onClick={() => setRules({ ...rules, last_booking_time: null })}
-                  className="text-[11px] text-stone-400 hover:text-stone-700"
+                  className="min-h-11 min-w-11 text-[11px] text-muted hover:text-ink"
                 >
                   Rimuovi
                 </button>
@@ -312,8 +314,8 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
           </div>
           <div className="flex items-center justify-between gap-3 text-sm">
             <div>
-              <span className="text-stone-700">Preavviso minimo per prenotare (ore)</span>
-              <p className="text-[11px] text-stone-400">
+              <span className="text-ink">Preavviso minimo per prenotare (ore)</span>
+              <p className="text-[11px] text-muted">
                 Es. 48 ore: impedisce alle clienti di prenotare con troppo poco preavviso.
               </p>
             </div>
@@ -328,13 +330,13 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                   min_advance_hours: Math.max(0, Math.min(168, Number(e.target.value) || 0)),
                 })
               }
-              className="w-20 rounded-lg border border-stone-200 px-2.5 py-1 text-sm text-right"
+              className="w-20 rounded-input border border-field px-2.5 py-1 text-sm text-right min-h-[46px]"
             />
           </div>
           <div className="flex items-center justify-between gap-3 text-sm">
             <div>
-              <span className="text-stone-700">Anticipo massimo prenotazioni (giorni)</span>
-              <p className="text-[11px] text-stone-400">
+              <span className="text-ink">Anticipo massimo prenotazioni (giorni)</span>
+              <p className="text-[11px] text-muted">
                 Es. 30 giorni (1 mese): definisce fino a quando le clienti possono prenotare.
               </p>
             </div>
@@ -349,13 +351,13 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                   max_advance_days: Math.max(1, Math.min(180, Number(e.target.value) || 30)),
                 })
               }
-              className="w-20 rounded-lg border border-stone-200 px-2.5 py-1 text-sm text-right"
+              className="w-20 rounded-input border border-field px-2.5 py-1 text-sm text-right min-h-[46px]"
             />
           </div>
           <div className="flex items-center justify-between gap-3 text-sm">
             <div>
-              <span className="text-stone-700">Preavviso minimo disdetta online (ore)</span>
-              <p className="text-[11px] text-stone-400">
+              <span className="text-ink">Preavviso minimo disdetta online (ore)</span>
+              <p className="text-[11px] text-muted">
                 Es. 24 ore: sotto questa soglia la cliente deve contattare lo studio.
               </p>
             </div>
@@ -370,13 +372,13 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                   cancel_notice_hours: Math.max(0, Math.min(72, Number(e.target.value) || 0)),
                 })
               }
-              className="w-20 rounded-lg border border-stone-200 px-2.5 py-1 text-sm text-right"
+              className="w-20 rounded-input border border-field px-2.5 py-1 text-sm text-right min-h-[46px]"
             />
           </div>
           <div className="flex items-center justify-between gap-3 text-sm">
             <div>
-              <span className="text-stone-700">Blocca prenotazioni dopo N buche</span>
-              <p className="text-[11px] text-stone-400">
+              <span className="text-ink">Blocca prenotazioni dopo N buche</span>
+              <p className="text-[11px] text-muted">
                 Es. 3 buche: invita a chiamare lo studio (0 = disattivato).
               </p>
             </div>
@@ -391,10 +393,10 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                   max_no_shows_before_block: Math.max(0, Math.min(10, Number(e.target.value) || 0)),
                 })
               }
-              className="w-20 rounded-lg border border-stone-200 px-2.5 py-1 text-sm text-right"
+              className="w-20 rounded-input border border-field px-2.5 py-1 text-sm text-right min-h-[46px]"
             />
           </div>
-          <label className="flex items-center justify-between text-sm text-stone-700">
+          <label className="flex items-center justify-between text-sm text-ink">
             <span>Richiedi acconto per nuove clienti</span>
             <input
               type="checkbox"
@@ -402,7 +404,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
               onChange={(e) => setRules({ ...rules, require_deposit: e.target.checked })}
             />
           </label>
-          <label className="flex items-center justify-between text-sm text-stone-700">
+          <label className="flex items-center justify-between text-sm text-ink">
             <span>Differenzia prezzi refill (2/3/4+ settimane)</span>
             <input
               type="checkbox"
@@ -412,7 +414,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
               }
             />
           </label>
-          <label className="flex items-center justify-between text-sm text-stone-700">
+          <label className="flex items-center justify-between text-sm text-ink">
             <span>Chiedi sempre se ha lavoro fatto da altra collega</span>
             <input
               type="checkbox"
@@ -420,10 +422,10 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
               onChange={(e) => setRules({ ...rules, ask_external_work_removal: e.target.checked })}
             />
           </label>
-          <label className="flex items-center justify-between gap-3 text-sm text-stone-700">
+          <label className="flex items-center justify-between gap-3 text-sm text-ink">
             <div>
               <span>Chiudi automaticamente nei giorni festivi italiani</span>
-              <p className="text-[11px] text-stone-400">
+              <p className="text-[11px] text-muted">
                 Capodanno, Epifania, Pasqua/Pasquetta, 25/4, 1/5, 2/6, Ferragosto, 1/11, 8/12, Natale, S. Stefano.
               </p>
             </div>
@@ -437,14 +439,14 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
           </label>
           <div className="pt-2 space-y-2.5">
             <div>
-              <span className="text-sm text-stone-700">Chiusure straordinarie, mezze giornate & ferie</span>
-              <p className="text-[11px] text-stone-400">
+              <span className="text-sm text-ink">Chiusure straordinarie, mezze giornate & ferie</span>
+              <p className="text-[11px] text-muted">
                 Puoi bloccare singole giornate, mezze giornate (09:00–13:00 o 13:00–18:00) oppure un intero periodo ferie (Dal → Al).
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
               <div>
-                <label className="block text-[10px] text-stone-500 mb-0.5">Dal *</label>
+                <label className="block text-[10px] text-muted mb-0.5">Dal *</label>
                 <input
                   type="date"
                   value={closureStart}
@@ -454,25 +456,25 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                       setClosureEnd(e.target.value);
                     }
                   }}
-                  className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                  className="w-full rounded-input border border-line px-2 py-1.5 text-xs"
                 />
               </div>
               <div>
-                <label className="block text-[10px] text-stone-500 mb-0.5">Al (opzionale)</label>
+                <label className="block text-[10px] text-muted mb-0.5">Al (opzionale)</label>
                 <input
                   type="date"
                   value={closureEnd}
                   min={closureStart || undefined}
                   onChange={(e) => setClosureEnd(e.target.value)}
-                  className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                  className="w-full rounded-input border border-field px-2 py-1.5 text-xs min-h-[46px]"
                 />
               </div>
               <div>
-                <label className="block text-[10px] text-stone-500 mb-0.5">Fascia</label>
+                <label className="block text-[10px] text-muted mb-0.5">Fascia</label>
                 <select
                   value={closurePeriod}
                   onChange={(e) => setClosurePeriod(e.target.value as StudioClosureEntry["period"])}
-                  className="w-full rounded-lg border border-stone-200 px-2 py-1.5 text-xs bg-white"
+                  className="w-full rounded-input border border-field px-2 py-1.5 text-xs bg-card min-h-[46px]"
                 >
                   <option value="full">Giornata intera</option>
                   <option value="morning">Mattina (09:00–13:00)</option>
@@ -485,7 +487,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                   value={closureLabelInput}
                   onChange={(e) => setClosureLabelInput(e.target.value)}
                   placeholder="Nota (es. Ferie)"
-                  className="min-w-0 flex-1 rounded-lg border border-stone-200 px-2 py-1.5 text-xs"
+                  className="min-w-0 flex-1 rounded-input border border-field px-2 py-1.5 text-xs min-h-[46px]"
                 />
                 <button
                   type="button"
@@ -508,7 +510,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                     setClosurePeriod("full");
                     setClosureLabelInput("");
                   }}
-                  className="shrink-0 px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-semibold text-stone-700"
+                  className="min-h-11 shrink-0 px-3 py-1.5 rounded-button bg-neutral-bg hover:bg-line text-xs font-semibold text-ink"
                 >
                   Aggiungi
                 </button>
@@ -528,7 +530,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                   return (
                     <span
                       key={`${c.start_date}-${c.end_date}-${c.period}-${idx}`}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-medium text-rose-800"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-blush border border-nude px-2.5 py-1 text-[11px] font-medium text-primary"
                     >
                       {rangeLabel} · {periodLabel}
                       {c.label ? ` (${c.label})` : ""}
@@ -540,7 +542,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                             closures: (rules.closures ?? []).filter((_, i) => i !== idx),
                           })
                         }
-                        className="text-rose-500 hover:text-rose-900 font-bold"
+                        className="min-h-11 min-w-11 text-primary hover:text-primary-strong font-bold"
                       >
                         ×
                       </button>
@@ -550,7 +552,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                 {(rules.closed_dates ?? []).map((d) => (
                   <span
                     key={d}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 border border-rose-200 px-2.5 py-1 text-[11px] font-medium text-rose-800"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-blush border border-nude px-2.5 py-1 text-[11px] font-medium text-primary"
                   >
                     {d} · Tutto il giorno
                     <button
@@ -561,7 +563,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                           closed_dates: (rules.closed_dates ?? []).filter((x) => x !== d),
                         })
                       }
-                      className="text-rose-500 hover:text-rose-900 font-bold"
+                      className="min-h-11 min-w-11 text-primary hover:text-primary-strong font-bold"
                     >
                       ×
                     </button>
@@ -573,8 +575,8 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
         </div>
 
         {/* Orari Apertura */}
-        <div className="pt-3 border-t border-stone-100 space-y-2">
-          <p className="text-xs font-bold text-stone-700">Orari di apertura</p>
+        <div className="pt-3 border-t border-line space-y-2">
+          <p className="text-xs font-bold text-ink">Orari di apertura</p>
           {DAY_LABELS.map(({ key, label }) => {
             const range = hours[key]?.[0];
             const isOpen = Boolean(range);
@@ -591,7 +593,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                       })
                     }
                   />
-                  <span className="font-medium text-stone-800">{label}</span>
+                  <span className="font-medium text-ink">{label}</span>
                 </label>
                 {isOpen ? (
                   <div className="flex items-center gap-1.5">
@@ -601,7 +603,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                       onChange={(e) =>
                         setHours({ ...hours, [key]: [[e.target.value, range[1]]] })
                       }
-                      className="rounded-lg border border-stone-200 px-2 py-1"
+                      className="rounded-input border border-field px-2 py-1 min-h-[46px]"
                     />
                     <span>–</span>
                     <input
@@ -610,11 +612,11 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                       onChange={(e) =>
                         setHours({ ...hours, [key]: [[range[0], e.target.value]] })
                       }
-                      className="rounded-lg border border-stone-200 px-2 py-1"
+                      className="rounded-input border border-field px-2 py-1 min-h-[46px]"
                     />
                   </div>
                 ) : (
-                  <span className="text-stone-400">Chiuso</span>
+                  <span className="text-muted">Chiuso</span>
                 )}
               </div>
             );
@@ -622,7 +624,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
         </div>
 
         {statusMsg && (
-          <p className="text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl">
+          <p className="text-xs font-medium text-success bg-success-bg px-3 py-2 rounded-card">
             {statusMsg}
           </p>
         )}
@@ -630,7 +632,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
         <div className="flex flex-wrap gap-2">
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-700 text-white text-xs font-semibold"
+            className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-button bg-primary text-white text-xs font-semibold"
           >
             <Save className="w-4 h-4" />
             Salva impostazioni
@@ -638,45 +640,45 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
           <button
             type="button"
             onClick={handleEnablePush}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-stone-100 text-stone-800 text-xs font-semibold hover:bg-stone-200"
+            className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-button bg-neutral-bg text-ink text-xs font-semibold hover:bg-line"
           >
-            <Bell className="w-4 h-4 text-rose-700" />
+            <Bell className="w-4 h-4 text-primary" />
             Attiva Notifiche Push PWA
           </button>
         </div>
       </form>
 
       {/* Listino Servizi */}
-      <div className="bg-white rounded-2xl border border-stone-200 p-5 space-y-4">
-        <h2 className="text-base font-bold text-stone-900">Listino Trattamenti & Prezzi</h2>
+      <div className="bg-card rounded-card border border-line p-5 space-y-4">
+        <h2 className="text-base font-bold text-ink">Listino Trattamenti & Prezzi</h2>
         {services.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-stone-300 bg-stone-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-stone-600">
+          <div className="rounded-card border border-dashed border-field bg-canvas p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-muted">
               Il tuo listino è vuoto: inserisci i tuoi trattamenti qui sotto oppure carica qualche
               servizio di esempio da personalizzare.
             </p>
             <button
               type="button"
               onClick={handleSeedExampleServices}
-              className="shrink-0 px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-800 text-xs font-semibold hover:bg-rose-100"
+              className="min-h-11 shrink-0 px-3 py-2 rounded-button border border-nude bg-blush text-primary text-xs font-semibold hover:bg-blush"
             >
               Carica servizi di esempio
             </button>
           </div>
         ) : (
-          <div className="divide-y divide-stone-100">
+          <div className="divide-y divide-line">
             {services.map((s) => (
               <div key={s.id} className="py-2.5 flex items-center justify-between text-sm">
                 <div>
-                  <p className="font-semibold text-stone-900">{s.name}</p>
-                  <p className="text-xs text-stone-500">
+                  <p className="font-semibold text-ink">{s.name}</p>
+                  <p className="text-xs text-muted">
                     {formatEuro(s.price_cents)} · {s.duration_minutes} min
                     {s.is_refill ? " · Refill" : ""}
                   </p>
                 </div>
                 <button
                   onClick={() => handleDeleteService(s.id)}
-                  className="text-stone-400 hover:text-red-600 p-1"
+                  className="min-h-11 min-w-11 text-muted hover:text-danger p-1"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -685,22 +687,22 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
           </div>
         )}
 
-        <form onSubmit={handleAddService} className="pt-3 border-t border-stone-100 space-y-2.5">
-          <p className="text-xs font-bold text-stone-700">Aggiungi trattamento</p>
+        <form onSubmit={handleAddService} className="pt-3 border-t border-line space-y-2.5">
+          <p className="text-xs font-bold text-ink">Aggiungi trattamento</p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <input
               required
               value={sName}
               onChange={(e) => setSName(e.target.value)}
               placeholder="Nome trattamento *"
-              className="col-span-2 rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="col-span-2 rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
             />
             <input
               required
               value={sPrice}
               onChange={(e) => setSPrice(e.target.value)}
               placeholder="Prezzo €"
-              className="rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
             />
             <input
               required
@@ -708,10 +710,10 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
               value={sDuration}
               onChange={(e) => setSDuration(e.target.value)}
               placeholder="Minuti"
-              className="rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-stone-600">
+          <label className="flex items-center gap-2 text-xs text-muted">
             <input
               type="checkbox"
               checked={sRefill}
@@ -721,7 +723,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
           </label>
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-700 text-white text-xs font-semibold"
+            className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2 rounded-button bg-primary text-white text-xs font-semibold"
           >
             <Plus className="w-4 h-4" />
             Aggiungi al listino
@@ -730,18 +732,18 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
       </div>
 
       {/* Privacy, GDPR & Dati Studio */}
-      <div className="bg-white rounded-2xl border border-stone-200 p-5 space-y-4">
+      <div className="bg-card rounded-card border border-line p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-rose-700" />
-            <h2 className="text-base font-bold text-stone-900">Privacy, GDPR & Dati Studio</h2>
+            <ShieldCheck className="w-5 h-5 text-primary" />
+            <h2 className="text-base font-bold text-ink">Privacy, GDPR & Dati Studio</h2>
           </div>
-          <Link to="/privacy" className="text-xs font-semibold text-rose-700 hover:underline">
+          <Link to="/privacy" className="text-xs font-semibold text-primary hover:underline">
             Leggi Privacy Policy (v2.0)
           </Link>
         </div>
 
-        <p className="text-xs text-stone-600 leading-relaxed">
+        <p className="text-xs text-muted leading-relaxed">
           Puoi esercitare in autonomia i diritti di accesso e portabilità (Art. 15/20 GDPR)
           esportando l'archivio completo dello studio in formato JSON, oppure richiedere
           l'eliminazione immediata dell'account e di tutti i dati associati (Art. 17 GDPR).
@@ -750,17 +752,17 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
         <button
           type="button"
           onClick={handleExportStudio}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold"
+          className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-button bg-neutral-bg hover:bg-line text-ink text-xs font-semibold"
         >
-          <Download className="w-4 h-4 text-rose-700" />
+          <Download className="w-4 h-4 text-primary" />
           Esporta tutti i dati Studio (JSON)
         </button>
 
         <form
           onSubmit={handleDeleteAccount}
-          className="pt-3 border-t border-stone-100 space-y-2.5"
+          className="pt-3 border-t border-line space-y-2.5"
         >
-          <p className="text-xs font-semibold text-red-700">
+          <p className="text-xs font-semibold text-danger">
             Zona pericolosa — Elimina account Studio e dati (Art. 17 GDPR)
           </p>
           <div className="flex flex-col sm:flex-row gap-2">
@@ -770,12 +772,12 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
               value={deletePassword}
               onChange={(e) => setDeletePassword(e.target.value)}
               placeholder="Conferma con la tua password"
-              className="flex-1 rounded-xl border border-red-200 px-3 py-2 text-xs"
+              className="flex-1 rounded-input border border-danger/30 px-3 py-2 text-xs min-h-[46px]"
             />
             <button
               type="submit"
               disabled={deletingAccount || !deletePassword}
-              className="px-4 py-2 rounded-xl border border-red-300 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold disabled:opacity-60"
+              className="min-h-11 px-4 py-2 rounded-button border border-danger/30 bg-danger-bg text-danger hover:bg-danger-bg text-xs font-semibold disabled:opacity-60"
             >
               {deletingAccount ? "Eliminazione..." : "Elimina account definitivamente"}
             </button>
@@ -783,7 +785,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
         </form>
 
         {gdprMsg && (
-          <p className="text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl">
+          <p className="text-xs font-medium text-success bg-success-bg px-3 py-2 rounded-card">
             {gdprMsg}
           </p>
         )}

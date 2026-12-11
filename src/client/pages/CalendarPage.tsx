@@ -13,19 +13,20 @@ import {
 } from "lucide-react";
 import { apiFetch, formatEuro, formatTimeIt } from "../lib/api";
 import type { AppointmentRecord, ClientRecord, ServiceItem, Studio } from "../../shared/types";
+import { PageHeader } from "../components/ui";
 
 interface Props {
   studio: Studio;
 }
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  booked: { label: "Prenotato", cls: "bg-stone-100 text-stone-700" },
-  reminder_sent: { label: "Promemoria inviato", cls: "bg-amber-100 text-amber-800" },
-  confirmed: { label: "Confermato ✅", cls: "bg-emerald-100 text-emerald-800" },
-  completed: { label: "Completato", cls: "bg-sky-100 text-sky-800" },
-  cancelled_early: { label: "Disdetto in tempo", cls: "bg-stone-100 text-stone-500 line-through" },
-  no_show: { label: "Buca ❌", cls: "bg-red-100 text-red-800" },
-  rescheduled: { label: "Spostato", cls: "bg-purple-100 text-purple-800" },
+  booked: { label: "Prenotato", cls: "bg-neutral-bg text-ink" },
+  reminder_sent: { label: "Promemoria inviato", cls: "bg-warning-bg text-warning" },
+  confirmed: { label: "Confermato ✅", cls: "bg-success-bg text-success" },
+  completed: { label: "Completato", cls: "bg-info-bg text-info" },
+  cancelled_early: { label: "Disdetto in tempo", cls: "bg-neutral-bg text-muted line-through" },
+  no_show: { label: "Buca ❌", cls: "bg-danger-bg text-danger" },
+  rescheduled: { label: "Spostato", cls: "bg-blush text-primary-strong" },
 };
 
 function buildWhatsAppReminderUrl(appt: AppointmentRecord, studioName: string): string | null {
@@ -194,15 +195,16 @@ export default function CalendarPage({ studio }: Props) {
 
   return (
     <div className="space-y-4">
+      <PageHeader eyebrow={`${studio.name} · Pilota`} title="La tua agenda" description="Organizza gli appuntamenti del tuo studio." />
       {/* View Switcher + Date Nav */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex bg-white border border-stone-200 rounded-xl p-1">
+        <div className="inline-flex bg-card border border-line rounded-card p-1">
           {(["day", "week", "month"] as const).map((v) => (
             <button
               key={v}
               onClick={() => setView(v)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                view === v ? "bg-rose-700 text-white" : "text-stone-600 hover:bg-stone-100"
+              className={`min-h-11 px-3 py-1.5 rounded-button text-xs font-medium transition ${
+                view === v ? "bg-primary text-white" : "text-muted hover:bg-neutral-bg"
               }`}
             >
               {v === "day" ? "Giorno" : v === "week" ? "Settimana" : "Mese"}
@@ -215,7 +217,7 @@ export default function CalendarPage({ studio }: Props) {
             setDateInput(toDateInput(anchorDate));
             setShowNewModal(true);
           }}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold shadow-xs"
+          className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2 rounded-button bg-primary hover:bg-primary-strong text-white text-xs font-semibold shadow-xs"
         >
           <Plus className="w-4 h-4" />
           Nuovo appuntamento
@@ -223,25 +225,25 @@ export default function CalendarPage({ studio }: Props) {
       </div>
 
       {/* Period Navigator */}
-      <div className="flex items-center justify-between bg-white rounded-2xl border border-stone-200 px-3 py-2.5">
+      <div className="flex items-center justify-between bg-card rounded-card border border-line px-3 py-2.5">
         <button
           onClick={() => shiftDate(-1)}
-          className="p-1.5 rounded-lg hover:bg-stone-100 text-stone-600"
+          className="min-h-11 min-w-11 p-1.5 rounded-button hover:bg-neutral-bg text-muted"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
         <div className="text-center">
-          <p className="text-sm font-semibold capitalize text-stone-900">{rangeLabel}</p>
+          <p className="text-sm font-semibold capitalize text-ink">{rangeLabel}</p>
           <button
             onClick={() => setAnchorDate(new Date())}
-            className="text-[11px] text-rose-700 font-medium"
+            className="min-h-11 min-w-11 text-[11px] text-primary font-medium"
           >
             Torna a oggi
           </button>
         </div>
         <button
           onClick={() => shiftDate(1)}
-          className="p-1.5 rounded-lg hover:bg-stone-100 text-stone-600"
+          className="min-h-11 min-w-11 p-1.5 rounded-button hover:bg-neutral-bg text-muted"
         >
           <ChevronRight className="w-5 h-5" />
         </button>
@@ -249,16 +251,16 @@ export default function CalendarPage({ studio }: Props) {
 
       {/* Appointments List */}
       {loading ? (
-        <div className="text-center py-12 text-stone-400 text-sm">Caricamento agenda...</div>
+        <div className="text-center py-12 text-muted text-sm">Caricamento agenda...</div>
       ) : appointments.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-dashed border-stone-300 p-8 text-center">
-          <Sparkles className="w-8 h-8 text-rose-300 mx-auto mb-2" />
-          <p className="text-sm font-medium text-stone-700">
+        <div className="bg-card rounded-card border border-dashed border-field p-8 text-center">
+          <Sparkles className="w-8 h-8 text-nude mx-auto mb-2" />
+          <p className="text-sm font-medium text-ink">
             Nessun appuntamento in questo periodo
           </p>
-          <p className="text-xs text-stone-500 mt-1">
+          <p className="text-xs text-muted mt-1">
             Aggiungi un appuntamento o condividi il tuo link{" "}
-            <span className="font-mono text-rose-700">/b/{studio.slug}</span> su Instagram.
+            <span className="font-mono text-primary">/b/{studio.slug}</span> su Instagram.
           </p>
         </div>
       ) : (
@@ -268,13 +270,13 @@ export default function CalendarPage({ studio }: Props) {
             return (
               <div
                 key={appt.id}
-                className="bg-white rounded-2xl border border-stone-200 p-4 shadow-2xs space-y-3"
+                className="bg-card rounded-card border border-line p-4 shadow-2xs space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="flex items-center gap-2 text-xs text-stone-500">
-                      <Clock className="w-3.5 h-3.5 text-rose-600" />
-                      <span className="font-semibold text-stone-800">
+                    <div className="flex items-center gap-2 text-xs text-muted">
+                      <Clock className="w-3.5 h-3.5 text-primary" />
+                      <span className="font-semibold text-ink">
                         {view !== "day" &&
                           `${new Intl.DateTimeFormat("it-IT", {
                             weekday: "short",
@@ -284,18 +286,18 @@ export default function CalendarPage({ studio }: Props) {
                         {formatTimeIt(appt.starts_at)} – {formatTimeIt(appt.ends_at)}
                       </span>
                     </div>
-                    <h3 className="text-base font-bold text-stone-900 mt-1">{appt.client_name}</h3>
-                    <p className="text-xs text-stone-600">
+                    <h3 className="text-base font-bold text-ink mt-1">{appt.client_name}</h3>
+                    <p className="text-xs text-muted">
                       {appt.service_name || "Trattamento"} ·{" "}
-                      <span className="font-semibold text-stone-900">
+                      <span className="font-semibold text-ink">
                         {formatEuro(appt.price_cents)}
                       </span>
                       {appt.client_phone && (
-                        <span className="text-stone-400"> · {appt.client_phone}</span>
+                        <span className="text-muted"> · {appt.client_phone}</span>
                       )}
                     </p>
                     {appt.notes && (
-                      <p className="text-xs text-stone-500 mt-1 italic">"{appt.notes}"</p>
+                      <p className="text-xs text-muted mt-1 italic">"{appt.notes}"</p>
                     )}
                   </div>
                   <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${badge.cls}`}>
@@ -304,11 +306,11 @@ export default function CalendarPage({ studio }: Props) {
                 </div>
 
                 {/* Quick Actions */}
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100">
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line">
                   {appt.status !== "confirmed" && appt.status !== "completed" && (
                     <button
                       onClick={() => handleStatusChange(appt.id, "confirmed")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-success-bg text-success hover:bg-success-bg"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Conferma
@@ -317,7 +319,7 @@ export default function CalendarPage({ studio }: Props) {
                   {appt.status !== "completed" && (
                     <button
                       onClick={() => handleStatusChange(appt.id, "completed")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-sky-50 text-sky-800 hover:bg-sky-100"
+                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-info-bg text-info hover:bg-info-bg"
                     >
                       Completa (+{formatEuro(appt.price_cents)})
                     </button>
@@ -325,7 +327,7 @@ export default function CalendarPage({ studio }: Props) {
                   {appt.status !== "no_show" && appt.status !== "completed" && (
                     <button
                       onClick={() => handleStatusChange(appt.id, "no_show")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-50 text-red-700 hover:bg-red-100"
+                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-danger-bg text-danger hover:bg-danger-bg"
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       Segna Buca
@@ -343,7 +345,7 @@ export default function CalendarPage({ studio }: Props) {
                         href={waUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-input text-xs font-semibold bg-success text-white hover:bg-success"
                         title="Apri WhatsApp con messaggio e link di conferma già pronti"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
@@ -353,11 +355,11 @@ export default function CalendarPage({ studio }: Props) {
                   })()}
                   <button
                     onClick={() => copyManageLink(appt)}
-                    className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-600 bg-stone-100 hover:bg-stone-200"
+                    className="min-h-11 ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium text-muted bg-neutral-bg hover:bg-line"
                     title="Link per la cliente (conferma o sposta senza app)"
                   >
                     {copiedId === appt.id ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-700" />
+                      <Check className="w-3.5 h-3.5 text-success" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
@@ -373,12 +375,12 @@ export default function CalendarPage({ studio }: Props) {
       {/* New Appointment Modal */}
       {showNewModal && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-card w-full sm:max-w-md rounded-t-3xl sm:rounded-[20px] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-stone-900">Nuovo Appuntamento</h2>
+              <h2 className="text-lg font-bold text-ink">Nuovo Appuntamento</h2>
               <button
                 onClick={() => setShowNewModal(false)}
-                className="text-stone-400 hover:text-stone-700 text-sm"
+                className="min-h-11 min-w-11 text-muted hover:text-ink text-sm"
               >
                 Chiudi
               </button>
@@ -387,13 +389,13 @@ export default function CalendarPage({ studio }: Props) {
             <form onSubmit={handleCreateAppointment} className="space-y-3.5">
               {clients.length > 0 && (
                 <div>
-                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                  <label className="block text-xs font-medium text-muted mb-1">
                     Cliente esistente (oppure lascia vuoto per crearne una nuova)
                   </label>
                   <select
                     value={selectedClientId}
                     onChange={(e) => setSelectedClientId(e.target.value)}
-                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm bg-white"
+                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm bg-card"
                   >
                     <option value="">+ Nuova cliente</option>
                     {clients.map((c) => (
@@ -408,7 +410,7 @@ export default function CalendarPage({ studio }: Props) {
               {!selectedClientId && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-stone-600 mb-1">
+                    <label className="block text-xs font-medium text-muted mb-1">
                       Nome e cognome *
                     </label>
                     <input
@@ -417,11 +419,11 @@ export default function CalendarPage({ studio }: Props) {
                       value={clientName}
                       onChange={(e) => setClientName(e.target.value)}
                       placeholder="Giulia Rossi"
-                      className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+                      className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-stone-600 mb-1">
+                    <label className="block text-xs font-medium text-muted mb-1">
                       WhatsApp (per promemoria 24h)
                     </label>
                     <input
@@ -429,18 +431,18 @@ export default function CalendarPage({ studio }: Props) {
                       value={clientPhone}
                       onChange={(e) => setClientPhone(e.target.value)}
                       placeholder="333 1234567"
-                      className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+                      className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
                     />
                   </div>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-medium text-stone-600 mb-1">Trattamento</label>
+                <label className="block text-xs font-medium text-muted mb-1">Trattamento</label>
                 <select
                   value={serviceId}
                   onChange={(e) => setServiceId(e.target.value)}
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm bg-white"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm bg-card"
                 >
                   {services.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -452,42 +454,42 @@ export default function CalendarPage({ studio }: Props) {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-stone-600 mb-1">Data *</label>
+                  <label className="block text-xs font-medium text-muted mb-1">Data *</label>
                   <input
                     type="date"
                     required
                     value={dateInput}
                     onChange={(e) => setDateInput(e.target.value)}
-                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-stone-600 mb-1">Ora *</label>
+                  <label className="block text-xs font-medium text-muted mb-1">Ora *</label>
                   <input
                     type="time"
                     required
                     value={timeInput}
                     onChange={(e) => setTimeInput(e.target.value)}
-                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-stone-600 mb-1">Note</label>
+                <label className="block text-xs font-medium text-muted mb-1">Note</label>
                 <input
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Es. ha già ciglia fatte altrove"
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full py-3 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-semibold text-sm disabled:opacity-60"
+                className="min-h-11 min-w-11 w-full py-3 rounded-button bg-primary hover:bg-primary-strong text-white font-semibold text-sm disabled:opacity-60"
               >
                 {saving ? "Salvataggio..." : "Salva in agenda"}
               </button>

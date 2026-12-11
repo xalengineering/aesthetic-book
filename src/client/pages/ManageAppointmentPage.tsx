@@ -120,7 +120,7 @@ export default function ManageAppointmentPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 text-sm text-red-700">
+      <div className="min-h-screen flex items-center justify-center p-4 text-sm text-danger">
         {error}
       </div>
     );
@@ -128,46 +128,46 @@ export default function ManageAppointmentPage() {
 
   if (!appt) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 text-sm text-stone-500">
+      <div className="min-h-screen flex items-center justify-center p-4 text-sm text-muted">
         Caricamento appuntamento...
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-rose-50/40 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-white rounded-3xl border border-rose-100 p-6 space-y-4 shadow-xs">
+    <div className="min-h-screen bg-blush flex items-center justify-center p-4">
+      <div className="max-w-md w-full bg-card rounded-[20px] border border-nude p-6 space-y-4 shadow-xs">
         <div>
-          <p className="text-xs font-semibold text-rose-700 uppercase">{appt.studio_name}</p>
-          <h1 className="text-xl font-bold text-stone-900 mt-1">Ciao {appt.client_name}</h1>
-          <p className="text-sm text-stone-600 mt-1">
+          <p className="text-xs font-semibold text-primary uppercase">{appt.studio_name}</p>
+          <h1 className="font-display text-xl font-semibold text-ink mt-1">Ciao {appt.client_name}</h1>
+          <p className="text-sm text-muted mt-1">
             {appt.service_name} · <strong>{formatDateTimeIt(appt.starts_at)}</strong>
           </p>
-          <p className="text-xs text-stone-500 mt-1">
+          <p className="text-xs text-muted mt-1">
             Stato attuale: <strong className="uppercase">{appt.status}</strong>
           </p>
         </div>
 
         {message && (
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs p-3 font-medium">
+          <div className="rounded-card bg-success-bg border border-success/30 text-success text-xs p-3 font-medium">
             {message}
           </div>
         )}
         {actionError && (
-          <div className="rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs p-3 font-medium">
+          <div className="rounded-card bg-danger-bg border border-danger/30 text-danger text-xs p-3 font-medium">
             {actionError}
           </div>
         )}
 
         {appt.status === "confirmed" && appt.studio_address && (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 space-y-2 text-left">
+          <div className="rounded-card border border-nude bg-blush p-4 space-y-2 text-left">
             <div className="flex items-start gap-2">
-              <MapPin className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
-              <div className="text-xs text-stone-800 space-y-1">
-                <p className="font-bold text-stone-900">Indirizzo dello studio</p>
+              <MapPin className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+              <div className="text-xs text-ink space-y-1">
+                <p className="font-bold text-ink">Indirizzo dello studio</p>
                 <p>{appt.studio_address}</p>
                 {appt.studio_address_notes && (
-                  <p className="text-stone-600">
+                  <p className="text-muted">
                     <strong>Indicazioni / citofono:</strong> {appt.studio_address_notes}
                   </p>
                 )}
@@ -177,7 +177,7 @@ export default function ManageAppointmentPage() {
               href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(appt.studio_address)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-block text-xs font-semibold text-rose-700 underline"
+              className="inline-block text-xs font-semibold text-primary underline"
             >
               Apri su Google Maps →
             </a>
@@ -188,8 +188,8 @@ export default function ManageAppointmentPage() {
           appt.status !== "cancelled_early" &&
           appt.status !== "completed" &&
           appt.has_studio_address && (
-            <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 flex items-start gap-2 text-xs text-stone-600">
-              <Lock className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
+            <div className="rounded-card border border-line bg-canvas p-3 flex items-start gap-2 text-xs text-muted">
+              <Lock className="w-4 h-4 text-muted shrink-0 mt-0.5" />
               <span>
                 L'indirizzo esatto dello studio e le indicazioni compariranno qui subito dopo aver
                 confermato la tua presenza.
@@ -202,7 +202,7 @@ export default function ManageAppointmentPage() {
             {appt.status !== "confirmed" && (
               <button
                 onClick={handleConfirm}
-                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+                className="min-h-11 min-w-11 w-full py-3 rounded-button bg-success hover:bg-success text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 Confermo la mia presenza
@@ -210,7 +210,7 @@ export default function ManageAppointmentPage() {
             )}
             <button
               onClick={() => setRescheduleMode(!rescheduleMode)}
-              className="w-full py-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-sm font-semibold inline-flex items-center justify-center gap-2"
+              className="min-h-11 min-w-11 w-full py-3 rounded-button bg-neutral-bg hover:bg-line text-ink text-sm font-semibold inline-flex items-center justify-center gap-2"
             >
               <Calendar className="w-4 h-4" />
               Devo spostare data/orario
@@ -218,13 +218,13 @@ export default function ManageAppointmentPage() {
             <button
               onClick={handleCancel}
               disabled={appt.can_cancel_online === false}
-              className="w-full py-2.5 rounded-xl border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="min-h-11 min-w-11 w-full py-2.5 rounded-button border border-danger/30 text-danger hover:bg-danger-bg text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <XCircle className="w-4 h-4" />
               Disdici appuntamento
             </button>
             {appt.can_cancel_online === false && (
-              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-center">
+              <p className="text-[11px] text-warning bg-warning-bg border border-warning/30 rounded-card px-3 py-2 text-center">
                 Mancano meno di {appt.cancel_notice_hours ?? 24} ore: per disdire contatta direttamente lo studio.
               </p>
             )}
@@ -241,27 +241,27 @@ export default function ManageAppointmentPage() {
           maxD.setDate(maxD.getDate() + maxAdvanceDays);
           const maxDateStr = maxD.toISOString().slice(0, 10);
           return (
-          <div className="pt-3 border-t border-stone-100 space-y-3">
+          <div className="pt-3 border-t border-line space-y-3">
             <input
               type="date"
               value={dateStr}
               min={minDateStr}
               max={maxDateStr}
               onChange={(e) => setDateStr(e.target.value)}
-              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
             />
             <div className="grid grid-cols-3 gap-2">
               {slots.map((s) => (
                 <button
                   key={s.starts_at}
                   onClick={() => handleReschedule(s.starts_at)}
-                  className="py-2 rounded-xl border border-stone-200 hover:border-rose-500 text-xs font-semibold"
+                  className="min-h-11 min-w-11 py-2 rounded-button border border-line hover:border-primary text-xs font-semibold"
                 >
                   {s.label_local}
                 </button>
               ))}
               {slots.length === 0 && (
-                <p className="col-span-3 text-xs text-stone-400">
+                <p className="col-span-3 text-xs text-muted">
                   {closureLabel || "Nessuno slot libero in questa data."}
                 </p>
               )}
@@ -270,8 +270,8 @@ export default function ManageAppointmentPage() {
           );
         })()}
 
-        <div className="pt-3 border-t border-stone-100 space-y-2 text-center">
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-left text-[11px] text-stone-600">
+        <div className="pt-3 border-t border-line space-y-2 text-center">
+          <div className="flex items-center justify-between gap-2 rounded-card bg-canvas border border-line px-3 py-2 text-left text-[11px] text-muted">
             <span>
               Promemoria WhatsApp 24h:{" "}
               <strong>{appt.wa_reminder_opt_out ? "Disattivati" : "Attivi"}</strong>
@@ -279,12 +279,12 @@ export default function ManageAppointmentPage() {
             <button
               type="button"
               onClick={() => handleToggleReminders(Boolean(appt.wa_reminder_opt_out))}
-              className="shrink-0 font-semibold text-rose-700 hover:underline"
+              className="min-h-11 min-w-11 shrink-0 font-semibold text-primary hover:underline"
             >
               {appt.wa_reminder_opt_out ? "Riattiva" : "Disattiva"}
             </button>
           </div>
-          <Link to="/privacy" className="inline-block text-[11px] text-stone-400 hover:text-rose-700 underline">
+          <Link to="/privacy" className="inline-block text-[11px] text-muted hover:text-primary underline">
             Privacy Policy
           </Link>
         </div>

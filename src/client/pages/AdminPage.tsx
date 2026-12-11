@@ -64,19 +64,19 @@ function formatDateIt(iso: string | null | undefined): string {
 }
 
 const INVITE_STATUS_BADGE: Record<InviteStatus, { label: string; className: string }> = {
-  valid: { label: "Valido", className: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-  exhausted: { label: "Esaurito", className: "bg-stone-100 text-stone-700 border-stone-200" },
-  expired: { label: "Scaduto", className: "bg-amber-50 text-amber-800 border-amber-200" },
-  disabled: { label: "Disattivato", className: "bg-red-50 text-red-700 border-red-200" },
+  valid: { label: "Valido", className: "bg-success-bg text-success border-success/30" },
+  exhausted: { label: "Esaurito", className: "bg-neutral-bg text-ink border-line" },
+  expired: { label: "Scaduto", className: "bg-warning-bg text-warning border-warning/30" },
+  disabled: { label: "Disattivato", className: "bg-danger-bg text-danger border-danger/30" },
 };
 
 const WAITLIST_STATUS_BADGE: Record<
   AdminWaitlistLead["status"],
   { label: string; className: string }
 > = {
-  pending: { label: "In attesa", className: "bg-amber-50 text-amber-800 border-amber-200" },
-  invited: { label: "Invitato", className: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-  archived: { label: "Archiviato", className: "bg-stone-100 text-stone-600 border-stone-200" },
+  pending: { label: "In attesa", className: "bg-warning-bg text-warning border-warning/30" },
+  invited: { label: "Invitato", className: "bg-success-bg text-success border-success/30" },
+  archived: { label: "Archiviato", className: "bg-neutral-bg text-muted border-line" },
 };
 
 export default function AdminPage() {
@@ -286,7 +286,7 @@ export default function AdminPage() {
 
   if (checkingSession) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-stone-50 text-stone-500 text-sm">
+      <div className="min-h-screen flex items-center justify-center bg-canvas text-muted text-sm">
         Verifica sessione amministratore...
       </div>
     );
@@ -294,22 +294,22 @@ export default function AdminPage() {
 
   if (!authenticated) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-stone-100 via-stone-50 to-rose-50/40 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-stone-200 p-6 sm:p-8">
+      <div className="min-h-screen bg-gradient-to-b from-canvas via-canvas to-blush flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-card rounded-[20px] shadow-sm border border-line p-6 sm:p-8">
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-11 h-11 rounded-2xl bg-stone-900 text-white flex items-center justify-center shadow-sm">
+            <div className="w-11 h-11 rounded-card bg-primary-strong text-white flex items-center justify-center shadow-sm">
               <Shield className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-stone-900">
+              <h1 className="font-display text-lg font-semibold text-ink">
                 Amministratore Piattaforma
               </h1>
-              <p className="text-xs text-stone-500">Aesthetic-Book · Console separata</p>
+              <p className="text-xs text-muted">Aesthetic-Book · Console separata</p>
             </div>
           </div>
 
           {!configured && (
-            <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3 py-2.5">
+            <div className="mb-4 rounded-card bg-warning-bg border border-warning/30 text-warning text-xs px-3 py-2.5">
               Chiave <code>PLATFORM_ADMIN_SECRET</code> non configurata nel Worker. Impostala
               in <code>.dev.vars</code> o nei secret Cloudflare per abilitare l&apos;accesso.
             </div>
@@ -317,7 +317,7 @@ export default function AdminPage() {
 
           <form onSubmit={handleAdminLogin} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-stone-600 mb-1">
+              <label className="block text-xs font-medium text-muted mb-1">
                 Chiave segreta amministratore
               </label>
               <input
@@ -326,12 +326,12 @@ export default function AdminPage() {
                 value={secretInput}
                 onChange={(e) => setSecretInput(e.target.value)}
                 placeholder="Inserisci PLATFORM_ADMIN_SECRET"
-                className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                className="w-full min-h-[46px] rounded-input border border-field px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
 
             {authError && (
-              <div className="rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2.5">
+              <div className="rounded-card bg-danger-bg border border-danger/30 text-danger text-xs px-3 py-2.5">
                 {authError}
               </div>
             )}
@@ -339,14 +339,14 @@ export default function AdminPage() {
             <button
               type="submit"
               disabled={loggingIn || !configured}
-              className="w-full py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-semibold text-sm transition disabled:opacity-60"
+              className="min-h-11 min-w-11 w-full py-3 rounded-button bg-ink hover:bg-ink text-white font-semibold text-sm transition disabled:opacity-60"
             >
               {loggingIn ? "Verifica in corso..." : "Accedi alla console piattaforma"}
             </button>
           </form>
 
-          <div className="mt-5 pt-4 border-t border-stone-100 text-center">
-            <Link to="/" className="text-xs text-stone-500 hover:text-rose-700 underline">
+          <div className="mt-5 pt-4 border-t border-line text-center">
+            <Link to="/" className="text-xs text-muted hover:text-primary underline">
               Torna all&apos;app studi
             </Link>
           </div>
@@ -359,20 +359,20 @@ export default function AdminPage() {
   const validInvitesCount = invites.filter((i) => i.status === "valid").length;
 
   return (
-    <div className="min-h-screen bg-stone-50 flex flex-col">
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-3">
+    <div className="min-h-screen bg-canvas flex flex-col">
+      <header className="sticky top-0 z-20 bg-card/95 backdrop-blur border-b border-line px-4 py-3">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-stone-900 text-white flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-card bg-primary-strong text-white flex items-center justify-center shrink-0">
               <Shield className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h1 className="font-bold text-stone-900 text-sm sm:text-base truncate">
+              <h1 className="font-display font-semibold text-ink text-sm sm:text-base truncate">
                 Aesthetic-Book · Amministratore Piattaforma
               </h1>
-              <p className="text-[11px] text-stone-500">
+              <p className="text-[11px] text-muted">
                 Modalità registrazioni:{" "}
-                <span className="font-semibold text-rose-700">
+                <span className="font-semibold text-primary">
                   {registrationMode === "invite_only" ? "Solo su invito" : "Aperta"}
                 </span>
               </p>
@@ -384,7 +384,7 @@ export default function AdminPage() {
               type="button"
               onClick={loadAllData}
               disabled={loadingData}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-stone-100 hover:bg-stone-200 text-stone-700 transition disabled:opacity-60"
+              className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-button text-xs font-medium bg-neutral-bg hover:bg-line text-ink transition disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingData ? "animate-spin" : ""}`} />
               <span className="hidden sm:inline">Aggiorna</span>
@@ -392,7 +392,7 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={handleAdminLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-white border border-stone-200 hover:bg-stone-100 text-stone-700 transition"
+              className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-button text-xs font-medium bg-card border border-line hover:bg-neutral-bg text-ink transition"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Esci</span>
@@ -401,20 +401,20 @@ export default function AdminPage() {
         </div>
       </header>
 
-      <nav className="bg-white border-b border-stone-200 px-4">
+      <nav className="bg-card border-b border-line px-4">
         <div className="max-w-5xl mx-auto flex gap-1 overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab("invites")}
-            className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition ${
+            className={`min-h-11 flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition ${
               activeTab === "invites"
-                ? "border-rose-700 text-rose-800"
-                : "border-transparent text-stone-500 hover:text-stone-800"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted hover:text-ink"
             }`}
           >
             <KeyRound className="w-4 h-4" />
             <span>Codici Invito</span>
-            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] text-stone-700">
+            <span className="rounded-full bg-neutral-bg px-2 py-0.5 text-[11px] text-ink">
               {validInvitesCount} validi
             </span>
           </button>
@@ -422,16 +422,16 @@ export default function AdminPage() {
           <button
             type="button"
             onClick={() => setActiveTab("waitlist")}
-            className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition ${
+            className={`min-h-11 flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition ${
               activeTab === "waitlist"
-                ? "border-rose-700 text-rose-800"
-                : "border-transparent text-stone-500 hover:text-stone-800"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted hover:text-ink"
             }`}
           >
             <Users className="w-4 h-4" />
             <span>Lista d&apos;Attesa</span>
             {pendingWaitlistCount > 0 && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+              <span className="rounded-full bg-warning-bg px-2 py-0.5 text-[11px] font-semibold text-warning">
                 {pendingWaitlistCount}
               </span>
             )}
@@ -440,15 +440,15 @@ export default function AdminPage() {
           <button
             type="button"
             onClick={() => setActiveTab("studios")}
-            className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition ${
+            className={`min-h-11 flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition ${
               activeTab === "studios"
-                ? "border-rose-700 text-rose-800"
-                : "border-transparent text-stone-500 hover:text-stone-800"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted hover:text-ink"
             }`}
           >
             <Building2 className="w-4 h-4" />
             <span>Studi &amp; Piattaforma</span>
-            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] text-stone-700">
+            <span className="rounded-full bg-neutral-bg px-2 py-0.5 text-[11px] text-ink">
               {studios.length}
             </span>
           </button>
@@ -457,26 +457,26 @@ export default function AdminPage() {
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-5">
         {actionError && (
-          <div className="rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs px-4 py-3">
+          <div className="rounded-card bg-danger-bg border border-danger/30 text-danger text-xs px-4 py-3">
             {actionError}
           </div>
         )}
 
         {latestGeneratedCode && (
-          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="rounded-card bg-success-bg border border-success/30 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="space-y-1">
-              <p className="text-xs font-semibold text-emerald-900">
+              <p className="text-xs font-semibold text-success">
                 Nuovo codice invito pronto:{" "}
                 <span className="font-mono text-sm tracking-wider">{latestGeneratedCode}</span>
               </p>
-              <p className="text-[11px] text-emerald-800 break-all font-mono">
+              <p className="text-[11px] text-success break-all font-mono">
                 {inviteUrlFor(latestGeneratedCode)}
               </p>
             </div>
             <button
               type="button"
               onClick={() => copyInviteLink(latestGeneratedCode)}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shrink-0 transition"
+              className="min-h-11 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-button bg-success hover:bg-success text-white text-xs font-semibold shrink-0 transition"
             >
               {copiedKey === latestGeneratedCode ? (
                 <>
@@ -495,18 +495,18 @@ export default function AdminPage() {
 
         {activeTab === "invites" && (
           <div className="space-y-5">
-            <section className="bg-white rounded-2xl border border-stone-200 p-5">
-              <h2 className="text-sm font-bold text-stone-900 mb-1">
+            <section className="bg-card rounded-card border border-line p-5">
+              <h2 className="text-sm font-bold text-ink mb-1">
                 Genera codice invito univoco
               </h2>
-              <p className="text-xs text-stone-500 mb-4">
+              <p className="text-xs text-muted mb-4">
                 Ogni codice viene generato casualmente (formato <code>AB-XXXX-XXXX</code>) e
                 bloccato su D1 in modo che non possa mai ripetersi.
               </p>
 
               <form onSubmit={handleCreateInvite} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                  <label className="block text-xs font-medium text-muted mb-1">
                     Nota / destinataria (opzionale)
                   </label>
                   <input
@@ -514,11 +514,11 @@ export default function AdminPage() {
                     value={noteInput}
                     onChange={(e) => setNoteInput(e.target.value)}
                     placeholder="Es. Chiara Bologna DM IG"
-                    className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                  <label className="block text-xs font-medium text-muted mb-1">
                     Max usi
                   </label>
                   <input
@@ -528,25 +528,25 @@ export default function AdminPage() {
                     required
                     value={maxUsesInput}
                     onChange={(e) => setMaxUsesInput(e.target.value)}
-                    className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                  <label className="block text-xs font-medium text-muted mb-1">
                     Scadenza (opzionale)
                   </label>
                   <input
                     type="date"
                     value={expiresAtInput}
                     onChange={(e) => setExpiresAtInput(e.target.value)}
-                    className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
                 <div className="sm:col-span-4 flex justify-end">
                   <button
                     type="submit"
                     disabled={creatingInvite}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold transition disabled:opacity-60"
+                    className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-button bg-primary hover:bg-primary-strong text-white text-xs font-semibold transition disabled:opacity-60"
                   >
                     <Plus className="w-4 h-4" />
                     <span>{creatingInvite ? "Generazione..." : "Genera codice random"}</span>
@@ -555,19 +555,19 @@ export default function AdminPage() {
               </form>
             </section>
 
-            <section className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-stone-100 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-stone-900">
+            <section className="bg-card rounded-card border border-line overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
+                <h2 className="text-sm font-bold text-ink">
                   Elenco codici invito ({invites.length})
                 </h2>
               </div>
 
               {invites.length === 0 ? (
-                <div className="p-8 text-center text-xs text-stone-500">
+                <div className="p-8 text-center text-xs text-muted">
                   Nessun codice invito generato finora.
                 </div>
               ) : (
-                <div className="divide-y divide-stone-100">
+                <div className="divide-y divide-line">
                   {invites.map((item) => {
                     const badge = INVITE_STATUS_BADGE[item.status];
                     return (
@@ -577,7 +577,7 @@ export default function AdminPage() {
                       >
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-sm font-bold text-stone-900 tracking-wider">
+                            <span className="font-mono text-sm font-bold text-ink tracking-wider">
                               {item.code}
                             </span>
                             <span
@@ -585,11 +585,11 @@ export default function AdminPage() {
                             >
                               {badge.label}
                             </span>
-                            <span className="text-xs text-stone-500">
+                            <span className="text-xs text-muted">
                               Usi: <strong>{item.used_count}</strong> / {item.max_uses}
                             </span>
                           </div>
-                          <div className="text-xs text-stone-500 flex flex-wrap gap-x-4 gap-y-1">
+                          <div className="text-xs text-muted flex flex-wrap gap-x-4 gap-y-1">
                             <span>Nota: {item.note || "—"}</span>
                             <span>Scadenza: {formatDateIt(item.expires_at)}</span>
                             <span>Creato: {formatDateIt(item.created_at)}</span>
@@ -600,11 +600,11 @@ export default function AdminPage() {
                           <button
                             type="button"
                             onClick={() => copyInviteLink(item.code)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-stone-100 hover:bg-stone-200 text-stone-800 transition"
+                            className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-button text-xs font-medium bg-neutral-bg hover:bg-line text-ink transition"
                           >
                             {copiedKey === item.code ? (
                               <>
-                                <Check className="w-3.5 h-3.5 text-emerald-700" />
+                                <Check className="w-3.5 h-3.5 text-success" />
                                 <span>Copiato</span>
                               </>
                             ) : (
@@ -619,10 +619,10 @@ export default function AdminPage() {
                             type="button"
                             disabled={busyId === item.code}
                             onClick={() => handleToggleInvite(item)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition disabled:opacity-60 ${
+                            className={`min-h-11 px-3 py-1.5 rounded-button text-xs font-medium border transition disabled:opacity-60 ${
                               item.active === 1
-                                ? "border-red-200 text-red-700 hover:bg-red-50"
-                                : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                                ? "border-danger/30 text-danger hover:bg-danger-bg"
+                                : "border-success/30 text-success hover:bg-success-bg"
                             }`}
                           >
                             {item.active === 1 ? "Disattiva" : "Riattiva"}
@@ -638,19 +638,19 @@ export default function AdminPage() {
         )}
 
         {activeTab === "waitlist" && (
-          <section className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-stone-100">
-              <h2 className="text-sm font-bold text-stone-900">
+          <section className="bg-card rounded-card border border-line overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-line">
+              <h2 className="text-sm font-bold text-ink">
                 Richieste in Lista d&apos;Attesa ({leads.length})
               </h2>
             </div>
 
             {leads.length === 0 ? (
-              <div className="p-8 text-center text-xs text-stone-500">
+              <div className="p-8 text-center text-xs text-muted">
                 Nessuna richiesta ricevuta finora.
               </div>
             ) : (
-              <div className="divide-y divide-stone-100">
+              <div className="divide-y divide-line">
                 {leads.map((lead) => {
                   const badge = WAITLIST_STATUS_BADGE[lead.status];
                   return (
@@ -660,10 +660,10 @@ export default function AdminPage() {
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-sm text-stone-900">
+                          <span className="font-semibold text-sm text-ink">
                             {lead.studio_name}
                           </span>
-                          <span className="text-[11px] uppercase px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
+                          <span className="text-[11px] uppercase px-2 py-0.5 rounded-full bg-neutral-bg text-muted">
                             {lead.category}
                           </span>
                           <span
@@ -672,11 +672,11 @@ export default function AdminPage() {
                             {badge.label}
                           </span>
                         </div>
-                        <div className="text-xs text-stone-600 flex flex-wrap gap-x-4 gap-y-1">
+                        <div className="text-xs text-muted flex flex-wrap gap-x-4 gap-y-1">
                           <span>{lead.email}</span>
                           {lead.instagram_handle && <span>IG: @{lead.instagram_handle}</span>}
                           {lead.whatsapp_phone && <span>WA: {lead.whatsapp_phone}</span>}
-                          <span className="text-stone-400">
+                          <span className="text-muted">
                             Richiesta: {formatDateIt(lead.created_at)}
                           </span>
                         </div>
@@ -688,7 +688,7 @@ export default function AdminPage() {
                             type="button"
                             disabled={busyId === lead.id}
                             onClick={() => handleApproveWaitlist(lead)}
-                            className="px-3 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold transition disabled:opacity-60"
+                            className="min-h-11 px-3 py-1.5 rounded-button bg-primary hover:bg-primary-strong text-white text-xs font-semibold transition disabled:opacity-60"
                           >
                             Approva e crea invito
                           </button>
@@ -698,7 +698,7 @@ export default function AdminPage() {
                             type="button"
                             disabled={busyId === lead.id}
                             onClick={() => handleWaitlistStatus(lead, "archived")}
-                            className="px-3 py-1.5 rounded-xl border border-stone-200 hover:bg-stone-100 text-stone-700 text-xs font-medium transition disabled:opacity-60"
+                            className="min-h-11 px-3 py-1.5 rounded-button border border-line hover:bg-neutral-bg text-ink text-xs font-medium transition disabled:opacity-60"
                           >
                             Archivia
                           </button>
@@ -707,7 +707,7 @@ export default function AdminPage() {
                             type="button"
                             disabled={busyId === lead.id}
                             onClick={() => handleWaitlistStatus(lead, "pending")}
-                            className="px-3 py-1.5 rounded-xl border border-stone-200 hover:bg-stone-100 text-stone-700 text-xs font-medium transition disabled:opacity-60"
+                            className="min-h-11 px-3 py-1.5 rounded-button border border-line hover:bg-neutral-bg text-ink text-xs font-medium transition disabled:opacity-60"
                           >
                             Ripristina
                           </button>
@@ -724,37 +724,37 @@ export default function AdminPage() {
         {activeTab === "studios" && (
           <div className="space-y-4">
             <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="bg-white rounded-2xl border border-stone-200 p-4">
-                <p className="text-xs text-stone-500">Modalità registrazione</p>
-                <p className="text-sm font-bold text-stone-900 mt-1">
+              <div className="bg-card rounded-card border border-line p-4">
+                <p className="text-xs text-muted">Modalità registrazione</p>
+                <p className="text-sm font-bold text-ink mt-1">
                   {registrationMode === "invite_only" ? "Invite-Only (Bloccata)" : "Aperta (Open)"}
                 </p>
               </div>
-              <div className="bg-white rounded-2xl border border-stone-200 p-4">
-                <p className="text-xs text-stone-500">Codice master env</p>
-                <p className="text-sm font-bold text-stone-900 mt-1">
+              <div className="bg-card rounded-card border border-line p-4">
+                <p className="text-xs text-muted">Codice master env</p>
+                <p className="text-sm font-bold text-ink mt-1">
                   {hasMasterInviteCode ? "BETA_INVITE_CODE attivo" : "Non impostato"}
                 </p>
               </div>
-              <div className="bg-white rounded-2xl border border-stone-200 p-4">
-                <p className="text-xs text-stone-500">Periodo utilizzo corrente</p>
-                <p className="text-sm font-bold text-stone-900 mt-1">{periodYm || "—"}</p>
+              <div className="bg-card rounded-card border border-line p-4">
+                <p className="text-xs text-muted">Periodo utilizzo corrente</p>
+                <p className="text-sm font-bold text-ink mt-1">{periodYm || "—"}</p>
               </div>
             </section>
 
-            <section className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-stone-100">
-                <h2 className="text-sm font-bold text-stone-900">
+            <section className="bg-card rounded-card border border-line overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-line">
+                <h2 className="text-sm font-bold text-ink">
                   Studi registrati ({studios.length})
                 </h2>
               </div>
 
               {studios.length === 0 ? (
-                <div className="p-8 text-center text-xs text-stone-500">
+                <div className="p-8 text-center text-xs text-muted">
                   Nessuno studio registrato.
                 </div>
               ) : (
-                <div className="divide-y divide-stone-100">
+                <div className="divide-y divide-line">
                   {studios.map((s) => (
                     <div
                       key={s.id}
@@ -762,25 +762,25 @@ export default function AdminPage() {
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-sm text-stone-900">{s.name}</span>
-                          <span className="text-[11px] uppercase px-2 py-0.5 rounded-full bg-stone-100 text-stone-600">
+                          <span className="font-semibold text-sm text-ink">{s.name}</span>
+                          <span className="text-[11px] uppercase px-2 py-0.5 rounded-full bg-neutral-bg text-muted">
                             {s.category}
                           </span>
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-blush text-primary border border-nude">
                             {s.plan_tier}
                           </span>
                         </div>
-                        <div className="text-xs text-stone-600 flex flex-wrap gap-x-4 gap-y-1">
+                        <div className="text-xs text-muted flex flex-wrap gap-x-4 gap-y-1">
                           <span>Titolare: {s.owner_email}</span>
                           <span>Slug: /b/{s.slug}</span>
                           <span>Invito: {s.invite_code_used || "—"}</span>
-                          <span className="text-stone-400">
+                          <span className="text-muted">
                             Creato: {formatDateIt(s.created_at)}
                           </span>
                         </div>
                       </div>
 
-                      <div className="text-xs text-stone-600 flex flex-wrap gap-3 shrink-0">
+                      <div className="text-xs text-muted flex flex-wrap gap-3 shrink-0">
                         <span>
                           WA mese: <strong>{s.wa_utility_sent}</strong> /{" "}
                           {s.monthly_wa_reminder_cap}

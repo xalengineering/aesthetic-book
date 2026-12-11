@@ -19,6 +19,7 @@ import type {
   Studio,
   TechnicalProfile,
 } from "../../shared/types";
+import { PageHeader } from "../components/ui";
 
 interface Props {
   studio: Studio;
@@ -238,17 +239,17 @@ export default function ClientsPage({ studio }: Props) {
             setDetail(null);
             setFeedback(null);
           }}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 hover:text-stone-900"
+          className="min-h-11 min-w-11 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-ink"
         >
           <ArrowLeft className="w-4 h-4" />
           Torna alle clienti
         </button>
 
-        <div className="bg-white rounded-2xl border border-stone-200 p-5">
+        <div className="bg-card rounded-card border border-line p-5">
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="text-lg font-bold text-stone-900 break-words">{client.full_name}</h2>
-              <p className="text-xs text-stone-500">
+              <h2 className="text-lg font-bold text-ink break-words">{client.full_name}</h2>
+              <p className="text-xs text-muted">
                 {client.phone_e164 || "Nessun numero"}
                 {client.ig_username ? ` · @${client.ig_username}` : ""}
               </p>
@@ -258,14 +259,14 @@ export default function ClientsPage({ studio }: Props) {
               const isAutoBlocked = maxNoShows > 0 && client.no_show_count >= maxNoShows;
               const isBlocked = Boolean(client.booking_blocked) || isAutoBlocked;
               return (
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100 sm:border-0 sm:pt-0 sm:justify-end">
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line sm:border-0 sm:pt-0 sm:justify-end">
                   {client.no_show_count > 0 && (
-                    <span className="px-2.5 py-1 rounded-full bg-red-100 text-red-800 text-xs font-semibold">
+                    <span className="px-2.5 py-1 rounded-full bg-danger-bg text-danger text-xs font-semibold">
                       {client.no_show_count} buche storiche
                     </span>
                   )}
                   {isBlocked && (
-                    <span className="px-2.5 py-1 rounded-full bg-red-600 text-white text-xs font-semibold">
+                    <span className="px-2.5 py-1 rounded-full bg-danger text-white text-xs font-semibold">
                       Prenotazione bloccata
                     </span>
                   )}
@@ -273,7 +274,7 @@ export default function ClientsPage({ studio }: Props) {
                     <button
                       type="button"
                       onClick={() => handleToggleBlock(client, false)}
-                      className="px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold"
+                      className="min-h-11 px-2.5 py-1.5 rounded-button border border-success/30 bg-success-bg text-success hover:bg-success-bg text-xs font-semibold"
                     >
                       Sblocca prenotazioni
                     </button>
@@ -283,7 +284,7 @@ export default function ClientsPage({ studio }: Props) {
                         <button
                           type="button"
                           onClick={() => handleResetNoShows(client)}
-                          className="px-2.5 py-1.5 rounded-xl border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100 text-xs font-semibold"
+                          className="min-h-11 px-2.5 py-1.5 rounded-button border border-line bg-canvas text-ink hover:bg-neutral-bg text-xs font-semibold"
                         >
                           Azzera buche
                         </button>
@@ -291,7 +292,7 @@ export default function ClientsPage({ studio }: Props) {
                       <button
                         type="button"
                         onClick={() => handleToggleBlock(client, true)}
-                        className="px-2.5 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 text-xs font-semibold"
+                        className="min-h-11 px-2.5 py-1.5 rounded-button border border-warning/30 bg-warning-bg text-warning hover:bg-warning-bg text-xs font-semibold"
                       >
                         Blocca prenotazioni
                       </button>
@@ -301,7 +302,7 @@ export default function ClientsPage({ studio }: Props) {
                     type="button"
                     disabled={deletingId === client.id}
                     onClick={() => handleDeleteClient(client)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold disabled:opacity-50"
+                    className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button border border-danger/30 text-danger hover:bg-danger-bg text-xs font-semibold disabled:opacity-50"
                     title="Elimina cliente"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -316,9 +317,9 @@ export default function ClientsPage({ studio }: Props) {
         {/* Scheda Tecnica Modulare */}
         <form
           onSubmit={handleSaveDetail}
-          className="bg-white rounded-2xl border border-stone-200 p-5 space-y-4"
+          className="bg-card rounded-card border border-line p-5 space-y-4"
         >
-          <h3 className="text-sm font-bold text-stone-900">
+          <h3 className="text-sm font-bold text-ink">
             Scheda Tecnica (
             {studio.category === "lash"
               ? "Mappatura Ciglia"
@@ -331,76 +332,76 @@ export default function ClientsPage({ studio }: Props) {
           {studio.category === "lash" ? (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-stone-500 mb-1">Curvatura</label>
+                <label className="block text-xs text-muted mb-1">Curvatura</label>
                 <input
                   value={tech.curl || ""}
                   onChange={(e) => setTech({ ...tech, curl: e.target.value })}
                   placeholder="Es. C / CC / D / L"
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs text-stone-500 mb-1">Lunghezze</label>
+                <label className="block text-xs text-muted mb-1">Lunghezze</label>
                 <input
                   value={tech.lengths || ""}
                   onChange={(e) => setTech({ ...tech, lengths: e.target.value })}
                   placeholder="Es. 8-10-12-11mm"
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs text-stone-500 mb-1">Spessore</label>
+                <label className="block text-xs text-muted mb-1">Spessore</label>
                 <input
                   value={tech.thickness || ""}
                   onChange={(e) => setTech({ ...tech, thickness: e.target.value })}
                   placeholder="Es. 0.07 / 0.10"
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs text-stone-500 mb-1">Colla usata</label>
+                <label className="block text-xs text-muted mb-1">Colla usata</label>
                 <input
                   value={tech.glue || ""}
                   onChange={(e) => setTech({ ...tech, glue: e.target.value })}
                   placeholder="Marca / lotto"
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
                 />
               </div>
               <div className="col-span-2">
-                <label className="block text-xs text-stone-500 mb-1">Effetto / Mappatura</label>
+                <label className="block text-xs text-muted mb-1">Effetto / Mappatura</label>
                 <input
                   value={tech.eye_map || ""}
                   onChange={(e) => setTech({ ...tech, eye_map: e.target.value })}
                   placeholder="Es. Cat Eye morbido, occhio sensibile ai fumi"
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
                 />
               </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-stone-500 mb-1">Forma / Tipo pelle</label>
+                <label className="block text-xs text-muted mb-1">Forma / Tipo pelle</label>
                 <input
                   value={tech.nail_shape || tech.skin_type || ""}
                   onChange={(e) => setTech({ ...tech, nail_shape: e.target.value })}
                   placeholder="Es. Mandorla / Pelle sensibile"
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs text-stone-500 mb-1">Prodotto / Gel</label>
+                <label className="block text-xs text-muted mb-1">Prodotto / Gel</label>
                 <input
                   value={tech.gel_brand || ""}
                   onChange={(e) => setTech({ ...tech, gel_brand: e.target.value })}
                   placeholder="Marca e tonalità"
-                  className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-red-700 mb-1">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-danger mb-1">
               <AlertTriangle className="w-3.5 h-3.5" />
               Allergie / Sensibilità (Art. 9 GDPR)
             </label>
@@ -408,61 +409,61 @@ export default function ClientsPage({ studio }: Props) {
               value={allergies}
               onChange={(e) => setAllergies(e.target.value)}
               placeholder="Es. Rossore con fumi colla, allergia lattice..."
-              className="w-full rounded-xl border border-red-200 bg-red-50/40 px-3 py-2 text-sm"
+              className="w-full rounded-input border border-danger/30 bg-danger-bg px-3 py-2 text-sm min-h-[46px]"
             />
           </div>
 
           <div>
-            <label className="block text-xs text-stone-500 mb-1">Note generali</label>
+            <label className="block text-xs text-muted mb-1">Note generali</label>
             <textarea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
             />
           </div>
 
-          <div className="space-y-2 pt-2 border-t border-stone-100">
-            <label className="flex items-center gap-2 text-xs text-stone-700">
+          <div className="space-y-2 pt-2 border-t border-line">
+            <label className="flex items-center gap-2 text-xs text-ink">
               <input
                 type="checkbox"
                 checked={healthConsent}
                 onChange={(e) => setHealthConsent(e.target.checked)}
-                className="rounded text-rose-700"
+                className="rounded text-primary"
               />
               Consenso GDPR Art. 9 per dati allergie/sensibilità
             </label>
-            <label className="flex items-center gap-2 text-xs text-stone-700">
+            <label className="flex items-center gap-2 text-xs text-ink">
               <input
                 type="checkbox"
                 checked={photoConsent}
                 onChange={(e) => setPhotoConsent(e.target.checked)}
-                className="rounded text-rose-700"
+                className="rounded text-primary"
               />
               Consenso GDPR per archivio foto prima/dopo
             </label>
-            <label className="flex items-center gap-2 text-xs text-stone-700">
+            <label className="flex items-center gap-2 text-xs text-ink">
               <input
                 type="checkbox"
                 checked={waOptOut}
                 onChange={(e) => setWaOptOut(e.target.checked)}
-                className="rounded text-rose-700"
+                className="rounded text-primary"
               />
               Disattiva promemoria WhatsApp 24h (opt-out cliente)
             </label>
-            <label className="flex items-center gap-2 text-xs text-stone-700">
+            <label className="flex items-center gap-2 text-xs text-ink">
               <input
                 type="checkbox"
                 checked={processingRestricted}
                 onChange={(e) => setProcessingRestricted(e.target.checked)}
-                className="rounded text-rose-700"
+                className="rounded text-primary"
               />
               Limita trattamento (Art. 18 GDPR — sospende AI e promemoria)
             </label>
           </div>
 
           {feedback && (
-            <p className="text-xs font-medium text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl">
+            <p className="text-xs font-medium text-success bg-success-bg px-3 py-2 rounded-card">
               {feedback}
             </p>
           )}
@@ -470,21 +471,21 @@ export default function ClientsPage({ studio }: Props) {
           <button
             type="submit"
             disabled={saving}
-            className="w-full py-2.5 rounded-xl bg-rose-700 text-white text-sm font-semibold hover:bg-rose-800"
+            className="min-h-11 min-w-11 w-full py-2.5 rounded-button bg-primary text-white text-sm font-semibold hover:bg-primary-strong"
           >
             {saving ? "Salvataggio..." : "Salva scheda cliente"}
           </button>
         </form>
 
         {/* Foto Prima/Dopo */}
-        <div className="bg-white rounded-2xl border border-stone-200 p-5 space-y-3">
+        <div className="bg-card rounded-card border border-line p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-stone-900">Foto Prima / Dopo (Private)</h3>
+            <h3 className="text-sm font-bold text-ink">Foto Prima / Dopo (Private)</h3>
             <label
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-card text-xs font-semibold cursor-pointer ${
                 photoConsent
-                  ? "bg-rose-50 text-rose-800 border border-rose-200"
-                  : "bg-stone-100 text-stone-400 cursor-not-allowed"
+                  ? "bg-blush text-primary border border-nude"
+                  : "bg-neutral-bg text-muted cursor-not-allowed"
               }`}
             >
               <Camera className="w-3.5 h-3.5" />
@@ -499,18 +500,18 @@ export default function ClientsPage({ studio }: Props) {
             </label>
           </div>
           {!photoConsent && (
-            <p className="text-xs text-stone-400">
+            <p className="text-xs text-muted">
               Attiva e salva il consenso GDPR foto sopra per caricare immagini.
             </p>
           )}
           {photos.length > 0 && (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {photos.map((p) => (
-                <div key={p.id} className="relative rounded-xl overflow-hidden border border-stone-200">
+                <div key={p.id} className="relative rounded-card overflow-hidden border border-line">
                   <img src={p.url} alt={p.label} className="w-full h-32 object-cover" />
                   <button
                     onClick={() => handleDeletePhoto(p.id)}
-                    className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-black/60 text-white"
+                    className="min-h-11 min-w-11 absolute top-1.5 right-1.5 p-1.5 rounded-full bg-black/60 text-white"
                     title="Elimina foto"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -522,21 +523,21 @@ export default function ClientsPage({ studio }: Props) {
         </div>
 
         {/* Storico trattamenti */}
-        <div className="bg-white rounded-2xl border border-stone-200 p-5 space-y-2">
-          <h3 className="text-sm font-bold text-stone-900">Storico trattamenti</h3>
+        <div className="bg-card rounded-card border border-line p-5 space-y-2">
+          <h3 className="text-sm font-bold text-ink">Storico trattamenti</h3>
           {history.length === 0 ? (
-            <p className="text-xs text-stone-400">Nessun appuntamento registrato.</p>
+            <p className="text-xs text-muted">Nessun appuntamento registrato.</p>
           ) : (
             history.map((h) => (
               <div
                 key={h.id}
-                className="flex items-center justify-between py-2 border-b last:border-0 border-stone-100 text-xs"
+                className="flex items-center justify-between py-2 border-b last:border-0 border-line text-xs"
               >
                 <div>
-                  <p className="font-semibold text-stone-800">{h.service_name || "Trattamento"}</p>
-                  <p className="text-stone-500">{formatDateTimeIt(h.starts_at)}</p>
+                  <p className="font-semibold text-ink">{h.service_name || "Trattamento"}</p>
+                  <p className="text-muted">{formatDateTimeIt(h.starts_at)}</p>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 font-medium">
+                <span className="px-2 py-0.5 rounded-full bg-neutral-bg text-ink font-medium">
                   {h.status}
                 </span>
               </div>
@@ -545,15 +546,15 @@ export default function ClientsPage({ studio }: Props) {
         </div>
 
         {/* Diritti GDPR & Registro Consensi */}
-        <div className="bg-white rounded-2xl border border-stone-200 p-5 space-y-3">
+        <div className="bg-card rounded-card border border-line p-5 space-y-3">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-rose-700" />
-            <h3 className="text-sm font-bold text-stone-900">Diritti GDPR & Registro Consensi</h3>
+            <ShieldCheck className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-bold text-ink">Diritti GDPR & Registro Consensi</h3>
           </div>
-          <div className="grid sm:grid-cols-2 gap-2 text-[11px] text-stone-500">
+          <div className="grid sm:grid-cols-2 gap-2 text-[11px] text-muted">
             <p>
               Consenso allergie (Art. 9):{" "}
-              <strong className="text-stone-800">
+              <strong className="text-ink">
                 {client.gdpr_health_consent_at
                   ? formatDateTimeIt(client.gdpr_health_consent_at)
                   : "Non concesso"}
@@ -561,13 +562,13 @@ export default function ClientsPage({ studio }: Props) {
             </p>
             <p>
               Consenso foto:{" "}
-              <strong className="text-stone-800">
+              <strong className="text-ink">
                 {client.photo_consent_at ? formatDateTimeIt(client.photo_consent_at) : "Non concesso"}
               </strong>
             </p>
             <p>
               Promemoria WhatsApp:{" "}
-              <strong className="text-stone-800">
+              <strong className="text-ink">
                 {client.wa_reminder_opt_out
                   ? "Disattivato (opt-out)"
                   : client.wa_reminder_consent_at
@@ -577,7 +578,7 @@ export default function ClientsPage({ studio }: Props) {
             </p>
             <p>
               Scadenza retention (24 mesi):{" "}
-              <strong className="text-stone-800">
+              <strong className="text-ink">
                 {client.retention_expires_at ? client.retention_expires_at.slice(0, 10) : "24 mesi"}
               </strong>
             </p>
@@ -587,16 +588,16 @@ export default function ClientsPage({ studio }: Props) {
             <button
               type="button"
               onClick={handleExportClient}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-semibold"
+              className="min-h-11 inline-flex items-center gap-1.5 px-3 py-2 rounded-button bg-neutral-bg hover:bg-line text-ink text-xs font-semibold"
             >
-              <Download className="w-3.5 h-3.5 text-rose-700" />
+              <Download className="w-3.5 h-3.5 text-primary" />
               Esporta dati (JSON)
             </button>
             <button
               type="button"
               disabled={deletingId === client.id}
               onClick={() => handleDeleteClient(client)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 text-xs font-semibold disabled:opacity-50"
+              className="min-h-11 inline-flex items-center gap-1.5 px-3 py-2 rounded-button border border-danger/30 bg-danger-bg text-danger hover:bg-danger-bg text-xs font-semibold disabled:opacity-50"
             >
               <Trash2 className="w-3.5 h-3.5" />
               {deletingId === client.id ? "Eliminazione..." : "Elimina cliente e foto (Art. 17)"}
@@ -604,14 +605,14 @@ export default function ClientsPage({ studio }: Props) {
           </div>
 
           {consents.length > 0 && (
-            <div className="pt-2 border-t border-stone-100 space-y-1">
-              <p className="text-[11px] font-semibold text-stone-600">
+            <div className="pt-2 border-t border-line space-y-1">
+              <p className="text-[11px] font-semibold text-muted">
                 Ultimi eventi consenso registrati:
               </p>
               {consents.slice(0, 6).map((c) => (
                 <div
                   key={c.id}
-                  className="flex items-center justify-between text-[11px] text-stone-500"
+                  className="flex items-center justify-between text-[11px] text-muted"
                 >
                   <span>
                     <code>{c.purpose}</code> · {c.granted ? "Concesso" : "Revocato/Negato"} (v
@@ -629,9 +630,10 @@ export default function ClientsPage({ studio }: Props) {
 
   return (
     <div className="space-y-4">
+      <PageHeader eyebrow={`${studio.name} · Pilota`} title="Le tue clienti" description="Schede, storico trattamenti e contatti." />
       <div className="flex gap-2">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={search}
             onChange={(e) => {
@@ -639,12 +641,12 @@ export default function ClientsPage({ studio }: Props) {
               loadClients(e.target.value);
             }}
             placeholder="Cerca cliente per nome, telefono o IG..."
-            className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-stone-200 text-sm"
+            className="w-full pl-9 pr-3 py-2.5 rounded-input bg-card border border-field text-sm min-h-[46px]"
           />
         </div>
         <button
           onClick={() => setShowNew(!showNew)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-700 text-white text-xs font-semibold"
+          className="min-h-11 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-button bg-primary text-white text-xs font-semibold"
         >
           <UserPlus className="w-4 h-4" />
           Nuova
@@ -654,33 +656,33 @@ export default function ClientsPage({ studio }: Props) {
       {showNew && (
         <form
           onSubmit={handleCreateClient}
-          className="bg-white rounded-2xl border border-rose-200 p-4 space-y-3"
+          className="bg-card rounded-card border border-nude p-4 space-y-3"
         >
-          <h3 className="text-sm font-bold text-stone-900">Nuova Cliente</h3>
+          <h3 className="text-sm font-bold text-ink">Nuova Cliente</h3>
           <div className="grid sm:grid-cols-3 gap-2.5">
             <input
               required
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Nome e cognome *"
-              className="rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
             />
             <input
               value={newPhone}
               onChange={(e) => setNewPhone(e.target.value)}
               placeholder="WhatsApp (333...)"
-              className="rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
             />
             <input
               value={newIg}
               onChange={(e) => setNewIg(e.target.value)}
               placeholder="@instagram"
-              className="rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
             />
           </div>
           <button
             type="submit"
-            className="px-4 py-2 rounded-xl bg-rose-700 text-white text-xs font-semibold"
+            className="min-h-11 px-4 py-2 rounded-button bg-primary text-white text-xs font-semibold"
           >
             Salva cliente
           </button>
@@ -691,22 +693,22 @@ export default function ClientsPage({ studio }: Props) {
         {clients.map((c) => (
           <div
             key={c.id}
-            className="w-full bg-white rounded-2xl border border-stone-200 p-4 hover:border-rose-300 transition flex items-center justify-between gap-3"
+            className="w-full bg-card rounded-card border border-line p-4 hover:border-nude transition flex items-center justify-between gap-3"
           >
             <button
               type="button"
               onClick={() => setSelectedId(c.id)}
-              className="flex-1 min-w-0 text-left"
+              className="min-h-11 min-w-11 flex-1 min-w-0 text-left"
             >
-              <p className="font-bold text-sm text-stone-900">{c.full_name}</p>
-              <p className="text-xs text-stone-500">
+              <p className="font-bold text-sm text-ink">{c.full_name}</p>
+              <p className="text-xs text-muted">
                 {c.phone_e164 || "Senza telefono"}
                 {(c.has_allergies || c.allergies) && (
-                  <span className="text-red-600 font-medium"> · ⚠️ Allergie (vedi scheda)</span>
+                  <span className="text-danger font-medium"> · ⚠️ Allergie (vedi scheda)</span>
                 )}
               </p>
               {c.recommended_refill_date && (
-                <p className="inline-flex items-center gap-1 text-[11px] text-rose-700 mt-1">
+                <p className="inline-flex items-center gap-1 text-[11px] text-primary mt-1">
                   <CalendarClock className="w-3.5 h-3.5" />
                   Refill consigliato: {c.recommended_refill_date}
                 </p>
@@ -716,12 +718,12 @@ export default function ClientsPage({ studio }: Props) {
               {(c.booking_blocked ||
                 ((studio.booking_rules.max_no_shows_before_block ?? 3) > 0 &&
                   c.no_show_count >= (studio.booking_rules.max_no_shows_before_block ?? 3))) && (
-                <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[11px] font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-danger text-white text-[11px] font-semibold">
                   Bloccata
                 </span>
               )}
               {c.no_show_count > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-danger-bg text-danger text-[11px] font-semibold">
                   {c.no_show_count} buche
                 </span>
               )}
@@ -729,7 +731,7 @@ export default function ClientsPage({ studio }: Props) {
                 type="button"
                 disabled={deletingId === c.id}
                 onClick={() => handleDeleteClient(c)}
-                className="p-2 rounded-xl text-stone-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50"
+                className="min-h-11 min-w-11 p-2 rounded-button text-muted hover:text-danger hover:bg-danger-bg disabled:opacity-50"
                 title={`Elimina ${c.full_name}`}
               >
                 <Trash2 className="w-4 h-4" />
@@ -738,7 +740,7 @@ export default function ClientsPage({ studio }: Props) {
           </div>
         ))}
         {clients.length === 0 && (
-          <div className="bg-white rounded-2xl border border-dashed border-stone-300 p-8 text-center text-xs text-stone-500">
+          <div className="bg-card rounded-card border border-dashed border-field p-8 text-center text-xs text-muted">
             Nessuna cliente trovata. Le clienti vengono create automaticamente anche quando prenotano dal link pubblico.
           </div>
         )}

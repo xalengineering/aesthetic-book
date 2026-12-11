@@ -24,32 +24,32 @@ export default function PrivacyPolicyPage() {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-stone-50 py-8 px-4">
+    <div className="min-h-screen bg-canvas py-8 px-4">
       <div className="max-w-3xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 hover:text-rose-700"
+            className="min-h-11 min-w-11 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-primary"
           >
             <ArrowLeft className="w-4 h-4" />
             Torna indietro
           </button>
-          <Link to="/" className="text-xs font-semibold text-rose-700 hover:underline">
+          <Link to="/" className="text-xs font-semibold text-primary hover:underline">
             Aesthetic-Book
           </Link>
         </div>
 
-        <article className="bg-white rounded-3xl border border-stone-200 p-6 sm:p-8 shadow-xs space-y-7 text-sm text-stone-700 leading-relaxed">
-          <header className="border-b border-stone-100 pb-5 space-y-2.5">
-            <div className="inline-flex items-center gap-2 rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-800">
+        <article className="bg-card rounded-[20px] border border-line p-6 sm:p-8 shadow-xs space-y-7 text-sm text-ink leading-relaxed">
+          <header className="border-b border-line pb-5 space-y-2.5">
+            <div className="inline-flex items-center gap-2 rounded-full bg-blush px-3 py-1 text-xs font-semibold text-primary">
               <ShieldCheck className="w-4 h-4" />
               Informativa sul Trattamento dei Dati Personali (GDPR & EU AI Act)
             </div>
-            <h1 className="text-2xl font-bold text-stone-900">
+            <h1 className="font-display text-2xl font-semibold text-ink">
               Privacy Policy di Aesthetic-Book
             </h1>
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-muted">
               Versione {PRIVACY_POLICY_VERSION} · Ultimo aggiornamento: {PRIVACY_POLICY_UPDATED_AT} ·
               Regolamento (UE) 2016/679 (GDPR), D.Lgs. 196/2003 (Codice Privacy) e Regolamento (UE)
               2024/1689 (EU AI Act)
@@ -57,14 +57,14 @@ export default function PrivacyPolicyPage() {
           </header>
 
           {/* Part 1: Executive Summary */}
-          <section className="rounded-2xl bg-rose-50/60 border border-rose-200 p-4 sm:p-5 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-rose-900">
-              <CheckCircle2 className="w-4 h-4 text-rose-700" />
+          <section className="rounded-card bg-blush border border-nude p-4 sm:p-5 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-primary-strong">
+              <CheckCircle2 className="w-4 h-4 text-primary" />
               In sintesi (riepilogo rapido)
             </div>
-            <div className="grid sm:grid-cols-2 gap-3 text-xs text-stone-700">
+            <div className="grid sm:grid-cols-2 gap-3 text-xs text-ink">
               <div>
-                <p className="font-semibold text-stone-900">Cos'è Aesthetic-Book</p>
+                <p className="font-semibold text-ink">Cos'è Aesthetic-Book</p>
                 <p>
                   Gestionale web/PWA per professioniste beauty (lashmaker, onicotecniche, centri
                   estetici): agenda, promemoria anti-buca WhatsApp, schede tecniche e assistente AI
@@ -72,14 +72,14 @@ export default function PrivacyPolicyPage() {
                 </p>
               </div>
               <div>
-                <p className="font-semibold text-stone-900">Dati raccolti</p>
+                <p className="font-semibold text-ink">Dati raccolti</p>
                 <p>
                   Nome, telefono/WhatsApp, account Instagram, appuntamenti, note tecniche. Solo con
                   consenso esplicito separato: allergie/sensibilità (Art. 9) e foto prima/dopo.
                 </p>
               </div>
               <div>
-                <p className="font-semibold text-stone-900">Dove stanno i dati & conservazione</p>
+                <p className="font-semibold text-ink">Dove stanno i dati & conservazione</p>
                 <p>
                   Database e archivio foto in <strong>infrastruttura UE (Cloudflare)</strong>.
                   Conservazione automatica: max 24 mesi dall'ultima attività della cliente (chat
@@ -87,7 +87,7 @@ export default function PrivacyPolicyPage() {
                 </p>
               </div>
               <div>
-                <p className="font-semibold text-stone-900">I tuoi diritti & zero tracking</p>
+                <p className="font-semibold text-ink">I tuoi diritti & zero tracking</p>
                 <p>
                   Accesso, esportazione JSON, rettifica, limitazione, revoca promemoria con 1 tap,
                   cancellazione immediata (Art. 17). Nessun cookie pubblicitario, nessuna vendita di
@@ -98,12 +98,12 @@ export default function PrivacyPolicyPage() {
           </section>
 
           {/* Indice navigabile */}
-          <nav className="rounded-2xl bg-stone-50 border border-stone-200 p-4 space-y-2">
-            <p className="text-xs font-bold text-stone-700 uppercase">Indice della Policy</p>
+          <nav className="rounded-card bg-canvas border border-line p-4 space-y-2">
+            <p className="text-xs font-bold text-ink uppercase">Indice della Policy</p>
             <ul className="grid sm:grid-cols-2 gap-1 text-xs">
               {TOC_ITEMS.map((item) => (
                 <li key={item.id}>
-                  <a href={`#${item.id}`} className="text-rose-800 hover:underline">
+                  <a href={`#${item.id}`} className="text-primary hover:underline">
                     {item.label}
                   </a>
                 </li>
@@ -113,7 +113,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 1. Ruoli Privacy */}
           <section id="ruoli" className="space-y-2 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-ink">
               1. Chi tratta i dati: Titolare e Responsabile del Trattamento
             </h2>
             <p>
@@ -136,8 +136,8 @@ export default function PrivacyPolicyPage() {
                 software.
               </li>
             </ul>
-            <div className="text-xs text-amber-900 bg-amber-50 rounded-xl p-3 border border-amber-200 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+            <div className="text-xs text-warning bg-warning-bg rounded-card p-3 border border-warning/30 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-warning" />
               <div>
                 <strong>Nota fase pilota (Revisione legale pre-lancio commerciale):</strong>{" "}
                 Aesthetic-Book è attualmente in fase pilota gratuita nello studio di Sassuolo (MO).
@@ -151,7 +151,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 2. Dati raccolti */}
           <section id="dati-raccolti" className="space-y-2 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">2. Quali dati raccogliamo</h2>
+            <h2 className="text-base font-bold text-ink">2. Quali dati raccogliamo</h2>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
                 <strong>Dati identificativi e di contatto della cliente:</strong> nome e cognome,
@@ -195,7 +195,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 3. Come raccogliamo */}
           <section id="modalita" className="space-y-2 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">3. Come raccogliamo i dati</h2>
+            <h2 className="text-base font-bold text-ink">3. Come raccogliamo i dati</h2>
             <ul className="list-disc pl-5 space-y-1">
               <li>
                 <strong>Direttamente da te:</strong> quando compili il modulo pubblico di
@@ -217,66 +217,66 @@ export default function PrivacyPolicyPage() {
 
           {/* 4. Finalità e basi giuridiche */}
           <section id="finalita-basi" className="space-y-3 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-ink">
               4. Finalità del trattamento e Basi Giuridiche (Art. 6 e Art. 9 GDPR)
             </h2>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse border border-stone-200 rounded-xl overflow-hidden">
+              <table className="w-full text-xs border-collapse border border-line rounded-card overflow-hidden">
                 <thead>
-                  <tr className="bg-stone-100 text-stone-800 text-left">
-                    <th className="p-2.5 border border-stone-200">Finalità specifica</th>
-                    <th className="p-2.5 border border-stone-200">Base giuridica</th>
+                  <tr className="bg-neutral-bg text-ink text-left">
+                    <th className="p-2.5 border border-line">Finalità specifica</th>
+                    <th className="p-2.5 border border-line">Base giuridica</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Gestione prenotazione, calendario, spostamenti, disdette e rilascio indirizzo
                       post-conferma
                     </td>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Esecuzione di contratto / misure precontrattuali (<strong>Art. 6.1.b GDPR</strong>)
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Invio promemoria automatico anti-buca su WhatsApp 24 ore prima
                     </td>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Consenso esplicito separato e revocabile in 1 tap (<strong>Art. 6.1.a GDPR</strong>)
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Annotazione allergie/sensibilità oculari o cutanee in scheda tecnica
                     </td>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Consenso esplicito dedicato per dati relativi alla salute (
                       <strong>Art. 9.2.a GDPR</strong>)
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Archiviazione privata foto tecniche prima/dopo trattamento
                     </td>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Consenso esplicito dedicato (<strong>Art. 6.1.a GDPR</strong>)
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Erogazione account professionista, sicurezza multi-tenant e prevenzione abusi
                     </td>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Contratto (<strong>Art. 6.1.b</strong>) e Legittimo interesse alla sicurezza (
                       <strong>Art. 6.1.f</strong>)
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Prova dei consensi rilasciati e gestione richieste diritti GDPR
                     </td>
-                    <td className="p-2.5 border border-stone-200">
+                    <td className="p-2.5 border border-line">
                       Obbligo legale (<strong>Art. 6.1.c</strong> e <strong>Art. 7 GDPR</strong>)
                     </td>
                   </tr>
@@ -287,7 +287,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 5. AI & EU AI Act */}
           <section id="ai-nina" className="space-y-2 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-ink">
               5. Assistente Digitale AI (Art. 50 EU AI Act & Art. 22 GDPR)
             </h2>
             <p>
@@ -321,7 +321,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 6. Sub-responsabili */}
           <section id="subresponsabili" className="space-y-3 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-ink">
               6. Condivisione dei dati, Sub-Responsabili e Divieto di Vendita
             </h2>
             <p>
@@ -330,41 +330,41 @@ export default function PrivacyPolicyPage() {
               seguenti fornitori tecnici strettamente necessari:
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse border border-stone-200">
+              <table className="w-full text-xs border-collapse border border-line">
                 <thead>
-                  <tr className="bg-stone-100 text-stone-800 text-left">
-                    <th className="p-2 border border-stone-200">Fornitore</th>
-                    <th className="p-2 border border-stone-200">Servizio</th>
-                    <th className="p-2 border border-stone-200">Localizzazione</th>
+                  <tr className="bg-neutral-bg text-ink text-left">
+                    <th className="p-2 border border-line">Fornitore</th>
+                    <th className="p-2 border border-line">Servizio</th>
+                    <th className="p-2 border border-line">Localizzazione</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td className="p-2 border border-stone-200 font-medium">Cloudflare, Inc.</td>
-                    <td className="p-2 border border-stone-200">
+                    <td className="p-2 border border-line font-medium">Cloudflare, Inc.</td>
+                    <td className="p-2 border border-line">
                       Hosting Worker/PWA, Database D1 e Storage Foto R2
                     </td>
-                    <td className="p-2 border border-stone-200">
+                    <td className="p-2 border border-line">
                       Database D1 e Bucket R2 vincolati a giurisdizione <strong>UE</strong>
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-2 border border-stone-200 font-medium">
+                    <td className="p-2 border border-line font-medium">
                       Meta Platforms Ireland Ltd.
                     </td>
-                    <td className="p-2 border border-stone-200">
+                    <td className="p-2 border border-line">
                       WhatsApp Cloud API (promemoria) e Instagram Messaging API (DM entro 24h)
                     </td>
-                    <td className="p-2 border border-stone-200">UE / USA (DPF & SCC)</td>
+                    <td className="p-2 border border-line">UE / USA (DPF & SCC)</td>
                   </tr>
                   <tr>
-                    <td className="p-2 border border-stone-200 font-medium">
+                    <td className="p-2 border border-line font-medium">
                       Google LLC / Google Ireland (Gemini API)
                     </td>
-                    <td className="p-2 border border-stone-200">
+                    <td className="p-2 border border-line">
                       Elaborazione testo chat AI (solo studi che attivano l'assistente)
                     </td>
-                    <td className="p-2 border border-stone-200">UE / USA (DPF & SCC)</td>
+                    <td className="p-2 border border-line">UE / USA (DPF & SCC)</td>
                   </tr>
                 </tbody>
               </table>
@@ -373,7 +373,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 7. Trasferimenti extra-SEE */}
           <section id="trasferimenti" className="space-y-2 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-ink">
               7. Trasferimenti internazionali di dati (Extra-SEE)
             </h2>
             <p>
@@ -388,7 +388,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 8. Retention */}
           <section id="retention" className="space-y-3 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-ink">
               8. Tempi di conservazione e cancellazione automatica
             </h2>
             <p>
@@ -396,41 +396,41 @@ export default function PrivacyPolicyPage() {
               pulizia automatica periodica:
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse border border-stone-200">
+              <table className="w-full text-xs border-collapse border border-line">
                 <thead>
-                  <tr className="bg-stone-100 text-stone-800 text-left">
-                    <th className="p-2 border border-stone-200">Categoria di dato</th>
-                    <th className="p-2 border border-stone-200">Periodo massimo</th>
+                  <tr className="bg-neutral-bg text-ink text-left">
+                    <th className="p-2 border border-line">Categoria di dato</th>
+                    <th className="p-2 border border-line">Periodo massimo</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td className="p-2 border border-stone-200">
+                    <td className="p-2 border border-line">
                       Scheda cliente, appuntamenti, allergie e foto tecniche
                     </td>
-                    <td className="p-2 border border-stone-200">
+                    <td className="p-2 border border-line">
                       <strong>24 mesi</strong> dall'ultima prenotazione o aggiornamento scheda, poi
                       cancellazione automatica (inclusi file R2)
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-2 border border-stone-200">Messaggi chat Instagram / AI</td>
-                    <td className="p-2 border border-stone-200">
+                    <td className="p-2 border border-line">Messaggi chat Instagram / AI</td>
+                    <td className="p-2 border border-line">
                       <strong>12 mesi</strong> dalla ricezione (conversazioni test simulatore:{" "}
                       <strong>30 giorni</strong>)
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-2 border border-stone-200">Sessioni di accesso studio</td>
-                    <td className="p-2 border border-stone-200">
+                    <td className="p-2 border border-line">Sessioni di accesso studio</td>
+                    <td className="p-2 border border-line">
                       <strong>30 giorni</strong> o fino al logout
                     </td>
                   </tr>
                   <tr>
-                    <td className="p-2 border border-stone-200">
+                    <td className="p-2 border border-line">
                       Account Studio ed entrate/uscite personali
                     </td>
-                    <td className="p-2 border border-stone-200">
+                    <td className="p-2 border border-line">
                       Per la durata dell'account; cancellazione immediata su richiesta dalle
                       Impostazioni Studio
                     </td>
@@ -442,7 +442,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 9. Diritti */}
           <section id="diritti" className="space-y-2 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-ink">
               9. Diritti dell'interessata (Art. 15–22 GDPR)
             </h2>
             <p>Puoi esercitare in qualsiasi momento i seguenti diritti:</p>
@@ -474,7 +474,7 @@ export default function PrivacyPolicyPage() {
                 (<code>www.garanteprivacy.it</code>).
               </li>
             </ul>
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-muted">
               Le richieste relative ai dati di una cliente finale vanno indirizzate allo studio
               presso cui hai prenotato; le professioniste possono esportare o eliminare il proprio
               account autonomamente dalla scheda <em>Studio</em> entro pochi secondi (termine massimo
@@ -484,7 +484,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 10. Cookie */}
           <section id="cookie" className="space-y-2 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-ink">
               10. Cookie e tecnologie di tracciamento
             </h2>
             <p>
@@ -493,19 +493,19 @@ export default function PrivacyPolicyPage() {
               impostano cookie di profilazione, analytics di terze parti o pixel pubblicitari.
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse border border-stone-200">
+              <table className="w-full text-xs border-collapse border border-line">
                 <thead>
-                  <tr className="bg-stone-100 text-stone-800 text-left">
-                    <th className="p-2 border border-stone-200">Nome</th>
-                    <th className="p-2 border border-stone-200">Tipologia</th>
-                    <th className="p-2 border border-stone-200">Finalità e Durata</th>
+                  <tr className="bg-neutral-bg text-ink text-left">
+                    <th className="p-2 border border-line">Nome</th>
+                    <th className="p-2 border border-line">Tipologia</th>
+                    <th className="p-2 border border-line">Finalità e Durata</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td className="p-2 border border-stone-200 font-mono">ab_session</td>
-                    <td className="p-2 border border-stone-200">Tecnico essenziale (HttpOnly)</td>
-                    <td className="p-2 border border-stone-200">
+                    <td className="p-2 border border-line font-mono">ab_session</td>
+                    <td className="p-2 border border-line">Tecnico essenziale (HttpOnly)</td>
+                    <td className="p-2 border border-line">
                       Mantiene l'accesso autenticato della professionista (SameSite=Lax, Secure,
                       durata 30 giorni)
                     </td>
@@ -517,7 +517,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 11. Sicurezza */}
           <section id="sicurezza" className="space-y-2 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-ink">
               11. Misure di sicurezza (Art. 32 GDPR) e gestione violazioni
             </h2>
             <ul className="list-disc pl-5 space-y-1">
@@ -545,7 +545,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 12. Minori */}
           <section id="minori" className="space-y-2 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">12. Tutela dei minori</h2>
+            <h2 className="text-base font-bold text-ink">12. Tutela dei minori</h2>
             <p>
               I servizi di prenotazione e la piattaforma Aesthetic-Book non sono rivolti a minori di{" "}
               <strong>14 anni</strong> (soglia di consenso digitale in Italia ai sensi dell'art.
@@ -557,7 +557,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 13. Modifiche */}
           <section id="modifiche" className="space-y-2 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-ink">
               13. Modifiche alla presente Privacy Policy
             </h2>
             <p>
@@ -570,7 +570,7 @@ export default function PrivacyPolicyPage() {
 
           {/* 14. Contatti e Disclaimer */}
           <section id="contatti" className="space-y-2 scroll-mt-6">
-            <h2 className="text-base font-bold text-stone-900">
+            <h2 className="text-base font-bold text-ink">
               14. Contatti, Legge Applicabile e Disclaimer
             </h2>
             <p>
@@ -580,7 +580,7 @@ export default function PrivacyPolicyPage() {
               mentre le professioniste possono utilizzare gli strumenti di esportazione/cancellazione
               presenti nella sezione <em>Studio</em> o contattare il referente tecnico del pilota.
             </p>
-            <p className="text-xs text-stone-500 bg-stone-50 rounded-xl p-3 border border-stone-200">
+            <p className="text-xs text-muted bg-canvas rounded-card p-3 border border-line">
               <strong>Disclaimer informativo:</strong> questo documento descrive fedelmente le
               pratiche tecniche implementate nella piattaforma in fase pilota ed è predisposto per
               scopi informativi; prima del lancio commerciale pubblico è prevista la revisione finale

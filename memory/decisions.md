@@ -76,6 +76,7 @@
 ### DEC-010 — Numero WhatsApp centrale Aesthetic-Book (Opzione A) + Doppio Alert Titolare
 - **Stato:** `DECISA` *(approvata il 2026-11-25)*
 - **Scelta:** Usare un **numero WhatsApp Cloud API centrale gestito da Aesthetic-Book** per i promemoria `UTILITY` (onboarding 0 minuti per le estetiste; futura Opzione B "numero WhatsApp proprio" come add-on sul piano Studio). Notifiche di escalation sanitaria/contestazioni e disdette verso la titolare tramite **WhatsApp + Web Push PWA**.
+- **Asset attivati (2026-12-07):** e-SIM dedicata "vergine" attiva sul numero **`+393534369059`** (ricarica minima €5 ogni 11 mesi per evitare disattivazione operatore, prossima entro ~`2027-11-07`); Meta Business Portfolio inizializzato da Chiara e Gino (`business_id: 1405483724788231`).
 
 ### DEC-011 — Custom Domain dedicato pre-lancio pubblico (elimina blocchi ISP su `*.workers.dev`)
 - **Stato:** `PROPOSTA` *(aggiunta il 2026-11-25 dopo test da telefono vs ISP fisso)*

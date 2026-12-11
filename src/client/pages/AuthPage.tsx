@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { LockKeyhole, Sparkles } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import type { Studio } from "../../shared/types";
 
@@ -115,24 +115,19 @@ export default function AuthPage({ onAuthenticated }: Props) {
     mode === "register" && (registrationMode === "open" || registerView === "invite");
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-rose-50 via-stone-50 to-stone-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-rose-100 p-6 sm:p-8">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-11 h-11 rounded-2xl bg-rose-700 text-white flex items-center justify-center shadow-sm">
-            <Sparkles className="w-6 h-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-stone-900">Aesthetic-Book</h1>
-            <p className="text-xs text-stone-500">Agenda & Sistema Anti-Buca Beauty</p>
-          </div>
+    <div className="min-h-screen bg-gradient-to-b from-blush via-canvas to-canvas flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-card rounded-[20px] shadow-sm border border-nude p-6 sm:p-8">
+        <div className="mb-6 text-center">
+          <img src="/brand/logo-full.webp" alt="" width={720} height={487} className="mx-auto w-full max-w-[280px] rounded-card" />
+          <h1 className="sr-only">Aesthetic-Book — Agenda e Sistema Anti-Buca Beauty</h1>
         </div>
 
-        <div className="grid grid-cols-2 gap-1 bg-stone-100 p-1 rounded-xl mb-6">
+        <div className="grid grid-cols-2 gap-1 bg-neutral-bg p-1 rounded-card mb-6">
           <button
             type="button"
             onClick={() => switchMode("login")}
-            className={`py-2 text-sm font-medium rounded-lg transition ${
-              mode === "login" ? "bg-white text-rose-800 shadow-xs" : "text-stone-600"
+            className={`min-h-11 min-w-11 py-2 text-sm font-medium rounded-button transition ${
+              mode === "login" ? "bg-card text-primary shadow-xs" : "text-muted"
             }`}
           >
             Accedi
@@ -140,8 +135,8 @@ export default function AuthPage({ onAuthenticated }: Props) {
           <button
             type="button"
             onClick={() => switchMode("register")}
-            className={`py-2 text-sm font-medium rounded-lg transition ${
-              mode === "register" ? "bg-white text-rose-800 shadow-xs" : "text-stone-600"
+            className={`min-h-11 min-w-11 py-2 text-sm font-medium rounded-button transition ${
+              mode === "register" ? "bg-card text-primary shadow-xs" : "text-muted"
             }`}
           >
             Crea Studio
@@ -149,19 +144,19 @@ export default function AuthPage({ onAuthenticated }: Props) {
         </div>
 
         {mode === "register" && registrationMode === "invite_only" && (
-          <div className="mb-5 rounded-2xl bg-rose-50/70 border border-rose-100 p-3 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-medium text-rose-900">
-              <LockKeyhole className="w-3.5 h-3.5 text-rose-700 shrink-0" />
+          <div className="mb-5 rounded-card bg-blush border border-nude p-3 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-medium text-primary-strong">
+              <LockKeyhole className="w-3.5 h-3.5 text-primary shrink-0" />
               <span>Beta privata su invito</span>
             </div>
-            <div className="grid grid-cols-2 gap-1 bg-white/80 p-1 rounded-xl border border-rose-100">
+            <div className="grid grid-cols-2 gap-1 bg-card/80 p-1 rounded-card border border-nude">
               <button
                 type="button"
                 onClick={() => switchRegisterView("invite")}
-                className={`py-1.5 text-xs font-medium rounded-lg transition ${
+                className={`min-h-11 min-w-11 py-1.5 text-xs font-medium rounded-button transition ${
                   registerView === "invite"
-                    ? "bg-rose-700 text-white shadow-xs"
-                    : "text-stone-600 hover:text-stone-900"
+                    ? "bg-primary text-white shadow-xs"
+                    : "text-muted hover:text-ink"
                 }`}
               >
                 Ho un codice invito
@@ -169,10 +164,10 @@ export default function AuthPage({ onAuthenticated }: Props) {
               <button
                 type="button"
                 onClick={() => switchRegisterView("waitlist")}
-                className={`py-1.5 text-xs font-medium rounded-lg transition ${
+                className={`min-h-11 min-w-11 py-1.5 text-xs font-medium rounded-button transition ${
                   registerView === "waitlist"
-                    ? "bg-rose-700 text-white shadow-xs"
-                    : "text-stone-600 hover:text-stone-900"
+                    ? "bg-primary text-white shadow-xs"
+                    : "text-muted hover:text-ink"
                 }`}
               >
                 Lista d&apos;attesa
@@ -184,7 +179,7 @@ export default function AuthPage({ onAuthenticated }: Props) {
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === "register" && registrationMode === "invite_only" && registerView === "invite" && (
             <div>
-              <label className="block text-xs font-medium text-stone-600 mb-1">
+              <label className="block text-xs font-medium text-muted mb-1">
                 Codice invito
               </label>
               <input
@@ -193,7 +188,7 @@ export default function AuthPage({ onAuthenticated }: Props) {
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
                 placeholder="Es. LASH-SASSUOLO-01"
-                className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm uppercase tracking-wider font-mono focus:outline-none focus:ring-2 focus:ring-rose-500"
+                className="w-full min-h-[46px] rounded-input border border-field px-3.5 py-2.5 text-sm uppercase tracking-wider font-mono focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
           )}
@@ -201,7 +196,7 @@ export default function AuthPage({ onAuthenticated }: Props) {
           {mode === "register" && (
             <>
               <div>
-                <label className="block text-xs font-medium text-stone-600 mb-1">
+                <label className="block text-xs font-medium text-muted mb-1">
                   Nome dello studio
                 </label>
                 <input
@@ -210,17 +205,17 @@ export default function AuthPage({ onAuthenticated }: Props) {
                   value={studioName}
                   onChange={(e) => setStudioName(e.target.value)}
                   placeholder="Es. Lash Studio Sassuolo"
-                  className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-stone-600 mb-1">
+                <label className="block text-xs font-medium text-muted mb-1">
                   Specialità principale
                 </label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as "lash" | "nail" | "aesthetics")}
-                  className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3.5 py-2.5 text-sm bg-card focus:outline-none focus:ring-2 focus:ring-primary"
                 >
                   <option value="lash">Lashmaker / Sopracciglia</option>
                   <option value="nail">Onicotecnica / Unghie</option>
@@ -229,7 +224,7 @@ export default function AuthPage({ onAuthenticated }: Props) {
               </div>
               {isWaitlistView && (
                 <div>
-                  <label className="block text-xs font-medium text-stone-600 mb-1">
+                  <label className="block text-xs font-medium text-muted mb-1">
                     Profilo Instagram (opzionale)
                   </label>
                   <input
@@ -237,12 +232,12 @@ export default function AuthPage({ onAuthenticated }: Props) {
                     value={instagramHandle}
                     onChange={(e) => setInstagramHandle(e.target.value)}
                     placeholder="Es. @studio.beauty"
-                    className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    className="w-full min-h-[46px] rounded-input border border-field px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
               )}
               <div>
-                <label className="block text-xs font-medium text-stone-600 mb-1">
+                <label className="block text-xs font-medium text-muted mb-1">
                   {isWaitlistView
                     ? "Tuo WhatsApp per ricevere l'invito (opzionale)"
                     : "Tuo WhatsApp per avvisi disdette (opzionale)"}
@@ -252,27 +247,27 @@ export default function AuthPage({ onAuthenticated }: Props) {
                   value={ownerWhatsapp}
                   onChange={(e) => setOwnerWhatsapp(e.target.value)}
                   placeholder="Es. 333 1234567"
-                  className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             </>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-stone-600 mb-1">Email</label>
+            <label className="block text-xs font-medium text-muted mb-1">Email</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="tuo@email.it"
-              className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+              className="w-full min-h-[46px] rounded-input border border-field px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
 
           {(mode === "login" || isInviteRegisterView) && (
             <div>
-              <label className="block text-xs font-medium text-stone-600 mb-1">Password</label>
+              <label className="block text-xs font-medium text-muted mb-1">Password</label>
               <input
                 type="password"
                 required
@@ -282,13 +277,13 @@ export default function AuthPage({ onAuthenticated }: Props) {
                 placeholder={
                   mode === "register" ? "Minimo 12 caratteri (sicurezza GDPR)" : "La tua password"
                 }
-                className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                className="w-full min-h-[46px] rounded-input border border-field px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
           )}
 
           {mode === "register" && (
-            <label className="flex items-start gap-2 text-xs text-stone-600">
+            <label className="flex items-start gap-2 text-xs text-muted">
               <input
                 type="checkbox"
                 required
@@ -298,7 +293,7 @@ export default function AuthPage({ onAuthenticated }: Props) {
               />
               <span>
                 Ho letto e accetto la{" "}
-                <Link to="/privacy" className="text-rose-700 underline font-medium">
+                <Link to="/privacy" className="text-primary underline font-medium">
                   Privacy Policy (v2.0)
                 </Link>{" "}
                 {isWaitlistView
@@ -309,13 +304,13 @@ export default function AuthPage({ onAuthenticated }: Props) {
           )}
 
           {error && (
-            <div className="rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs px-3 py-2.5">
+            <div className="rounded-card bg-danger-bg border border-danger/30 text-danger text-xs px-3 py-2.5">
               {error}
             </div>
           )}
 
           {successMessage && (
-            <div className="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs px-3 py-2.5">
+            <div className="rounded-card bg-success-bg border border-success/30 text-success text-xs px-3 py-2.5">
               {successMessage}
             </div>
           )}
@@ -323,7 +318,7 @@ export default function AuthPage({ onAuthenticated }: Props) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-semibold text-sm transition disabled:opacity-60"
+            className="min-h-11 min-w-11 w-full py-3 rounded-button bg-primary hover:bg-primary-strong text-white font-semibold text-sm transition disabled:opacity-60"
           >
             {loading
               ? "Attendere..."
@@ -334,8 +329,8 @@ export default function AuthPage({ onAuthenticated }: Props) {
                   : "Attiva il tuo studio pilota"}
           </button>
         </form>
-        <div className="mt-5 pt-4 border-t border-stone-100 text-center">
-          <Link to="/privacy" className="text-xs text-stone-400 hover:text-rose-700 underline">
+        <div className="mt-5 pt-4 border-t border-line text-center">
+          <Link to="/privacy" className="text-xs text-muted hover:text-primary underline">
             Privacy Policy
           </Link>
         </div>
