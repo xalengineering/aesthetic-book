@@ -19,7 +19,7 @@ import type {
   Studio,
   TechnicalProfile,
 } from "../../shared/types";
-import { PageHeader } from "../components/ui";
+import { PageHeader, PhoneInput } from "../components/ui";
 
 interface Props {
   studio: Studio;
@@ -40,8 +40,12 @@ export default function ClientsPage({ studio }: Props) {
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
   const [newIg, setNewIg] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
 
-  // Edit technical profile
+  // Edit client info & technical profile
+  const [editFullName, setEditFullName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editIg, setEditIg] = useState("");
   const [tech, setTech] = useState<TechnicalProfile>({});
   const [allergies, setAllergies] = useState("");
   const [notes, setNotes] = useState("");
@@ -53,7 +57,9 @@ export default function ClientsPage({ studio }: Props) {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(
+    null
+  );
 
   async function loadClients(q = search) {
     const res = await apiFetch<{ clients: ClientRecord[] }>(
@@ -70,6 +76,9 @@ export default function ClientsPage({ studio }: Props) {
       consents?: ConsentRecord[];
     }>(`/api/clients/${id}`);
     setDetail(res);
+    setEditFullName(res.client.full_name || "");
+    setEditPhone(res.client.phone_e164 || "");
+    setEditIg(res.client.ig_username || "");
     setTech(res.client.technical_profile || {});
     setAllergies(res.client.allergies || "");
     setNotes(res.client.notes || "");
@@ -90,22 +99,34 @@ export default function ClientsPage({ studio }: Props) {
 
   async function handleCreateClient(e: React.FormEvent) {
     e.preventDefault();
-    await apiFetch("/api/clients", {
-      method: "POST",
-      body: JSON.stringify({ full_name: newName, phone_e164: newPhone, ig_username: newIg }),
-    });
-    setNewName("");
-    setNewPhone("");
-    setNewIg("");
-    setShowNew(false);
-    await loadClients();
+    setCreateError(null);
+    try {
+      await apiFetch("/api/clients", {
+        method: "POST",
+        body: JSON.stringify({ full_name: newName, phone_e164: newPhone, ig_username: newIg }),
+      });
+      setNewName("");
+      setNewPhone("");
+      setNewIg("");
+      setShowNew(false);
+      await loadClients();
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "Errore creazione cliente");
+    }
   }
 
   async function handleSaveDetail(e: React.FormEvent) {
     e.preventDefault();
     if (!detail) return;
+    if (!editFullName.trim()) {
+      setFeedback({ type: "error", text: "Il nome della cliente è obbligatorio." });
+      return;
+    }
     if (allergies.trim() && !healthConsent) {
-      setFeedback("Attiva il consenso GDPR Art. 9 per salvare note su allergie o sensibilità.");
+      setFeedback({
+        type: "error",
+        text: "Attiva il consenso GDPR Art. 9 per salvare note su allergie o sensibilità.",
+      });
       return;
     }
     setSaving(true);
@@ -114,6 +135,9 @@ export default function ClientsPage({ studio }: Props) {
       await apiFetch(`/api/clients/${detail.client.id}`, {
         method: "PUT",
         body: JSON.stringify({
+          full_name: editFullName.trim(),
+          phone_e164: editPhone || null,
+          ig_username: editIg || null,
           allergies,
           notes,
           technical_profile: tech,
@@ -123,11 +147,14 @@ export default function ClientsPage({ studio }: Props) {
           processing_restricted: processingRestricted,
         }),
       });
-      setFeedback("Scheda tecnica e preferenze GDPR salvate!");
+      setFeedback({ type: "success", text: "Anagrafica, scheda tecnica e preferenze GDPR salvate!" });
       await loadDetail(detail.client.id);
       await loadClients();
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : "Errore salvataggio scheda");
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Errore salvataggio scheda",
+      });
     } finally {
       setSaving(false);
     }
@@ -164,7 +191,10 @@ export default function ClientsPage({ studio }: Props) {
       });
       await loadDetail(detail.client.id);
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : "Errore upload foto");
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Errore upload foto",
+      });
     } finally {
       setUploading(false);
       e.target.value = "";
@@ -183,7 +213,10 @@ export default function ClientsPage({ studio }: Props) {
       method: "PUT",
       body: JSON.stringify({ no_show_count: 0, booking_blocked: false }),
     });
-    setFeedback("Cliente sbloccata e contatore buche azzerato.");
+    setFeedback({
+      type: "success",
+      text: "Cliente sbloccata e contatore buche azzerato.",
+    });
     await loadDetail(client.id);
     await loadClients();
   }
@@ -202,11 +235,12 @@ export default function ClientsPage({ studio }: Props) {
         blocked ? { booking_blocked: true } : { booking_blocked: false, no_show_count: 0 }
       ),
     });
-    setFeedback(
-      blocked
+    setFeedback({
+      type: "success",
+      text: blocked
         ? "Cliente bloccata: non potrà prenotare online né con Nina."
-        : "Prenotazioni riabilitate per la cliente."
-    );
+        : "Prenotazioni riabilitate per la cliente.",
+    });
     await loadDetail(client.id);
     await loadClients();
   }
@@ -314,11 +348,45 @@ export default function ClientsPage({ studio }: Props) {
           </div>
         </div>
 
-        {/* Scheda Tecnica Modulare */}
+        {/* Anagrafica & Scheda Tecnica Modulare */}
         <form
           onSubmit={handleSaveDetail}
           className="bg-card rounded-card border border-line p-5 space-y-4"
         >
+          <div className="space-y-3 pb-3 border-b border-line">
+            <h3 className="text-sm font-bold text-ink">Anagrafica & Contatti</h3>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-muted mb-1">Nome e cognome *</label>
+                <input
+                  required
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-muted mb-1">Instagram (@username)</label>
+                <input
+                  value={editIg}
+                  onChange={(e) => setEditIg(e.target.value)}
+                  placeholder="es. giulia.rossi"
+                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs text-muted mb-1">
+                  Telefono / WhatsApp (univoco per studio)
+                </label>
+                <PhoneInput
+                  value={editPhone}
+                  onChange={setEditPhone}
+                  placeholder="333 1234567"
+                />
+              </div>
+            </div>
+          </div>
+
           <h3 className="text-sm font-bold text-ink">
             Scheda Tecnica (
             {studio.category === "lash"
@@ -463,8 +531,14 @@ export default function ClientsPage({ studio }: Props) {
           </div>
 
           {feedback && (
-            <p className="text-xs font-medium text-success bg-success-bg px-3 py-2 rounded-card">
-              {feedback}
+            <p
+              className={`text-xs font-medium px-3 py-2 rounded-card ${
+                feedback.type === "error"
+                  ? "text-danger bg-danger-bg border border-danger/30"
+                  : "text-success bg-success-bg"
+              }`}
+            >
+              {feedback.text}
             </p>
           )}
 
@@ -659,7 +733,12 @@ export default function ClientsPage({ studio }: Props) {
           className="bg-card rounded-card border border-nude p-4 space-y-3"
         >
           <h3 className="text-sm font-bold text-ink">Nuova Cliente</h3>
-          <div className="grid sm:grid-cols-3 gap-2.5">
+          {createError && (
+            <p className="text-xs font-medium text-danger bg-danger-bg border border-danger/30 px-3 py-2 rounded-card">
+              {createError}
+            </p>
+          )}
+          <div className="grid sm:grid-cols-3 gap-2.5 items-start">
             <input
               required
               value={newName}
@@ -667,11 +746,10 @@ export default function ClientsPage({ studio }: Props) {
               placeholder="Nome e cognome *"
               className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
             />
-            <input
+            <PhoneInput
               value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
+              onChange={setNewPhone}
               placeholder="WhatsApp (333...)"
-              className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
             />
             <input
               value={newIg}

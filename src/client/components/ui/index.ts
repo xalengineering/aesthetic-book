@@ -10,3 +10,5 @@ export type { TabItem } from "./Tabs";
 export { EmptyState } from "./EmptyState";
 export { Metric, Progress } from "./Metric";
 export { PageHeader } from "./PageHeader";
+export { PhoneInput } from "./PhoneInput";
+export type { PhoneInputProps } from "./PhoneInput";

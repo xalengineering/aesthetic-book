@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Bell, Plus, Trash2, Save, ShieldCheck, Download } from "lucide-react";
+import { Bell, Plus, Trash2, Save, ShieldCheck, Download, Pencil } from "lucide-react";
 import { apiFetch, formatEuro } from "../lib/api";
 import type {
   BookingRules,
@@ -9,7 +9,7 @@ import type {
   Studio,
   StudioClosureEntry,
 } from "../../shared/types";
-import { PageHeader } from "../components/ui";
+import { PageHeader, PhoneInput } from "../components/ui";
 
 interface Props {
   studio: Studio;
@@ -51,7 +51,16 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
   const [sName, setSName] = useState("");
   const [sPrice, setSPrice] = useState("50");
   const [sDuration, setSDuration] = useState("75");
+  const [sAddonDuration, setSAddonDuration] = useState("");
   const [sRefill, setSRefill] = useState(false);
+
+  // Edit existing service state
+  const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
+  const [editSName, setEditSName] = useState("");
+  const [editSPrice, setEditSPrice] = useState("");
+  const [editSDuration, setEditSDuration] = useState("");
+  const [editSAddonDuration, setEditSAddonDuration] = useState("");
+  const [editSRefill, setEditSRefill] = useState(false);
 
   async function loadServices() {
     const res = await apiFetch<{ services: ServiceItem[] }>("/api/services");
@@ -86,17 +95,49 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
   async function handleAddService(e: React.FormEvent) {
     e.preventDefault();
     const euros = parseFloat(sPrice.replace(",", "."));
+    const addonNum = sAddonDuration.trim() ? Number(sAddonDuration) : null;
     await apiFetch("/api/services", {
       method: "POST",
       body: JSON.stringify({
         name: sName,
         price_cents: Math.round((euros || 0) * 100),
         duration_minutes: Number(sDuration) || 60,
+        addon_duration_minutes: addonNum && addonNum > 0 ? addonNum : null,
         is_refill: sRefill,
         refill_weeks_recommended: sRefill ? 3 : null,
       }),
     });
     setSName("");
+    setSAddonDuration("");
+    await loadServices();
+  }
+
+  function startEditService(s: ServiceItem) {
+    setEditingServiceId(s.id);
+    setEditSName(s.name);
+    setEditSPrice((s.price_cents / 100).toFixed(s.price_cents % 100 === 0 ? 0 : 2));
+    setEditSDuration(String(s.duration_minutes));
+    setEditSAddonDuration(s.addon_duration_minutes ? String(s.addon_duration_minutes) : "");
+    setEditSRefill(s.is_refill);
+  }
+
+  async function handleUpdateService(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingServiceId) return;
+    const euros = parseFloat(editSPrice.replace(",", "."));
+    const addonNum = editSAddonDuration.trim() ? Number(editSAddonDuration) : null;
+    await apiFetch(`/api/services/${editingServiceId}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        name: editSName,
+        price_cents: Math.round((euros || 0) * 100),
+        duration_minutes: Number(editSDuration) || 60,
+        addon_duration_minutes: addonNum && addonNum > 0 ? addonNum : null,
+        is_refill: editSRefill,
+        refill_weeks_recommended: editSRefill ? 3 : null,
+      }),
+    });
+    setEditingServiceId(null);
     await loadServices();
   }
 
@@ -230,11 +271,10 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
             <label className="block text-xs text-muted mb-1">
               Tuo WhatsApp per alert disdette / escalation
             </label>
-            <input
+            <PhoneInput
               value={ownerWa}
-              onChange={(e) => setOwnerWa(e.target.value)}
-              placeholder="+39 333..."
-              className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm"
+              onChange={setOwnerWa}
+              placeholder="333 1234567"
             />
           </div>
           <div className="sm:col-span-2">
@@ -667,29 +707,110 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
           </div>
         ) : (
           <div className="divide-y divide-line">
-            {services.map((s) => (
-              <div key={s.id} className="py-2.5 flex items-center justify-between text-sm">
-                <div>
-                  <p className="font-semibold text-ink">{s.name}</p>
-                  <p className="text-xs text-muted">
-                    {formatEuro(s.price_cents)} · {s.duration_minutes} min
-                    {s.is_refill ? " · Refill" : ""}
-                  </p>
+            {services.map((s) =>
+              editingServiceId === s.id ? (
+                <form key={s.id} onSubmit={handleUpdateService} className="py-3 space-y-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <input
+                      required
+                      value={editSName}
+                      onChange={(e) => setEditSName(e.target.value)}
+                      placeholder="Nome trattamento *"
+                      className="col-span-2 rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
+                    />
+                    <input
+                      required
+                      value={editSPrice}
+                      onChange={(e) => setEditSPrice(e.target.value)}
+                      placeholder="Prezzo €"
+                      className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
+                    />
+                    <input
+                      required
+                      type="number"
+                      min={1}
+                      max={720}
+                      value={editSDuration}
+                      onChange={(e) => setEditSDuration(e.target.value)}
+                      placeholder="Minuti"
+                      className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={720}
+                      value={editSAddonDuration}
+                      onChange={(e) => setEditSAddonDuration(e.target.value)}
+                      placeholder="Se abbinato (min)"
+                      title="Durata opzionale se aggiunto a un altro trattamento"
+                      className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-xs text-muted">
+                      <input
+                        type="checkbox"
+                        checked={editSRefill}
+                        onChange={(e) => setEditSRefill(e.target.checked)}
+                      />
+                      È un trattamento di refill
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingServiceId(null)}
+                        className="min-h-11 px-3 py-1.5 rounded-button bg-neutral-bg text-xs font-medium text-muted hover:text-ink"
+                      >
+                        Annulla
+                      </button>
+                      <button
+                        type="submit"
+                        className="min-h-11 px-3.5 py-1.5 rounded-button bg-primary text-white text-xs font-semibold hover:bg-primary-strong transition"
+                      >
+                        Salva
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              ) : (
+                <div key={s.id} className="py-2.5 flex items-center justify-between text-sm gap-2">
+                  <div>
+                    <p className="font-semibold text-ink">{s.name}</p>
+                    <p className="text-xs text-muted">
+                      {formatEuro(s.price_cents)} · {s.duration_minutes} min
+                      {s.addon_duration_minutes
+                        ? ` (+${s.addon_duration_minutes} min se abbinato)`
+                        : ""}
+                      {s.is_refill ? " · Refill" : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEditService(s)}
+                      className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:bg-neutral-bg hover:text-ink"
+                      title="Modifica trattamento"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteService(s.id)}
+                      className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:bg-danger-bg hover:text-danger"
+                      title="Elimina trattamento"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-                <button
-                  onClick={() => handleDeleteService(s.id)}
-                  className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:bg-danger-bg hover:text-danger"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+              )
+            )}
           </div>
         )}
 
         <form onSubmit={handleAddService} className="pt-3 border-t border-line space-y-2.5">
           <p className="text-xs font-bold text-ink">Aggiungi trattamento</p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
             <input
               required
               value={sName}
@@ -707,12 +828,27 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
             <input
               required
               type="number"
+              min={1}
+              max={720}
               value={sDuration}
               onChange={(e) => setSDuration(e.target.value)}
               placeholder="Minuti"
               className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
             />
+            <input
+              type="number"
+              min={1}
+              max={720}
+              value={sAddonDuration}
+              onChange={(e) => setSAddonDuration(e.target.value)}
+              placeholder="Se abbinato (min)"
+              title="Durata opzionale se aggiunto a un altro trattamento"
+              className="rounded-input border border-field px-3 py-2 text-sm min-h-[46px]"
+            />
           </div>
+          <p className="text-[11px] text-muted">
+            "Se abbinato (min)" è opzionale: indica quanto tempo aggiungere quando questo trattamento viene prenotato insieme a un altro (es. Laminazione 60 min da sola, 30 min se abbinata alle extension).
+          </p>
           <label className="flex items-center gap-2 text-xs text-muted">
             <input
               type="checkbox"

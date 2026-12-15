@@ -10,10 +10,14 @@ import {
   Check,
   MessageCircle,
   Sparkles,
+  Pencil,
+  Trash2,
+  Ban,
 } from "lucide-react";
 import { apiFetch, formatEuro, formatTimeIt } from "../lib/api";
 import type { AppointmentRecord, ClientRecord, ServiceItem, Studio } from "../../shared/types";
-import { PageHeader } from "../components/ui";
+import { computeServicesBundle, formatDurationLabel } from "../../shared/services";
+import { PageHeader, PhoneInput } from "../components/ui";
 
 interface Props {
   studio: Studio;
@@ -54,6 +58,12 @@ function toDateInput(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+function toTimeInput(d: Date): string {
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
 export default function CalendarPage({ studio }: Props) {
   const [view, setView] = useState<"day" | "week" | "month">("day");
   const [anchorDate, setAnchorDate] = useState(() => new Date());
@@ -61,17 +71,22 @@ export default function CalendarPage({ studio }: Props) {
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showNewModal, setShowNewModal] = useState(false);
+  const [showModal, setShowModal] = useState(false);
+  const [editingAppt, setEditingAppt] = useState<AppointmentRecord | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  // New appointment form state
+  // New / Edit appointment form state
   const [clientName, setClientName] = useState("");
   const [clientPhone, setClientPhone] = useState("");
   const [selectedClientId, setSelectedClientId] = useState("");
-  const [serviceId, setServiceId] = useState("");
+  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [dateInput, setDateInput] = useState(() => toDateInput(new Date()));
   const [timeInput, setTimeInput] = useState("10:00");
+  const [durationMinutes, setDurationMinutes] = useState("60");
+  const [priceEur, setPriceEur] = useState("50");
   const [notes, setNotes] = useState("");
+  const [modalError, setModalError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const { fromIso, toIso, rangeLabel } = useMemo(() => {
@@ -128,15 +143,75 @@ export default function CalendarPage({ studio }: Props) {
         apiFetch<{ services: ServiceItem[] }>("/api/services"),
         apiFetch<{ clients: ClientRecord[] }>("/api/clients"),
       ]);
+      const activeServices = servRes.services.filter((s) => s.active);
       setAppointments(apptsRes.appointments);
-      setServices(servRes.services.filter((s) => s.active));
+      setServices(activeServices);
       setClients(cliRes.clients);
-      if (!serviceId && servRes.services.length > 0) {
-        setServiceId(servRes.services[0].id);
-      }
     } finally {
       setLoading(false);
     }
+  }
+
+  function applyBundleFromServiceIds(nextIds: string[], catalog = services) {
+    const picked = nextIds
+      .map((id) => catalog.find((s) => s.id === id))
+      .filter((s): s is ServiceItem => Boolean(s));
+    if (picked.length === 0) {
+      return;
+    }
+    const bundle = computeServicesBundle(picked);
+    setDurationMinutes(String(bundle.totalDurationMinutes));
+    setPriceEur((bundle.totalPriceCents / 100).toFixed(bundle.totalPriceCents % 100 === 0 ? 0 : 2));
+  }
+
+  function openNewModal() {
+    setEditingAppt(null);
+    setClientName("");
+    setClientPhone("");
+    setSelectedClientId("");
+    setDateInput(toDateInput(anchorDate));
+    setTimeInput("10:00");
+    setNotes("");
+    setModalError(null);
+    if (services.length > 0) {
+      const initialIds = [services[0].id];
+      setSelectedServiceIds(initialIds);
+      applyBundleFromServiceIds(initialIds);
+    } else {
+      setSelectedServiceIds([]);
+      setDurationMinutes("60");
+      setPriceEur("50");
+    }
+    setShowModal(true);
+  }
+
+  function openEditModal(appt: AppointmentRecord) {
+    setEditingAppt(appt);
+    const start = new Date(appt.starts_at);
+    const end = new Date(appt.ends_at);
+    const durMin = Math.max(15, Math.round((end.getTime() - start.getTime()) / 60_000) || 60);
+    const initialIds =
+      appt.service_ids && appt.service_ids.length > 0
+        ? appt.service_ids
+        : appt.service_id
+          ? [appt.service_id]
+          : [];
+    setSelectedServiceIds(initialIds);
+    setDateInput(toDateInput(start));
+    setTimeInput(toTimeInput(start));
+    setDurationMinutes(String(durMin));
+    setPriceEur((appt.price_cents / 100).toFixed(appt.price_cents % 100 === 0 ? 0 : 2));
+    setNotes(appt.notes || "");
+    setModalError(null);
+    setShowModal(true);
+  }
+
+  function toggleModalService(id: string) {
+    const nextIds = selectedServiceIds.includes(id)
+      ? selectedServiceIds.filter((x) => x !== id)
+      : [...selectedServiceIds, id];
+    setSelectedServiceIds(nextIds);
+    applyBundleFromServiceIds(nextIds);
   }
 
   useEffect(() => {
@@ -159,28 +234,78 @@ export default function CalendarPage({ studio }: Props) {
     await loadData();
   }
 
-  async function handleCreateAppointment(e: React.FormEvent) {
+  async function handleCancelAppointment(appt: AppointmentRecord) {
+    const ok = window.confirm(
+      `Disdire l'appuntamento di "${appt.client_name}" (${formatTimeIt(appt.starts_at)})? Resterà nello storico ma libererà l'orario.`
+    );
+    if (!ok) return;
+    await handleStatusChange(appt.id, "cancelled_early");
+  }
+
+  async function handleDeleteAppointment(appt: AppointmentRecord) {
+    const ok = window.confirm(
+      `Eliminare definitivamente l'appuntamento di "${appt.client_name}" (${formatTimeIt(appt.starts_at)})? Eventuali voci già registrate in Entrate restano intatte.`
+    );
+    if (!ok) return;
+    setDeletingId(appt.id);
+    try {
+      await apiFetch(`/api/appointments/${appt.id}`, { method: "DELETE" });
+      await loadData();
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function handleSaveAppointment(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
+    setModalError(null);
     try {
       const localDt = new Date(`${dateInput}T${timeInput}:00`);
-      await apiFetch("/api/appointments", {
-        method: "POST",
-        body: JSON.stringify({
-          client_id: selectedClientId || undefined,
-          client_name: selectedClientId ? undefined : clientName,
-          client_phone: selectedClientId ? undefined : clientPhone,
-          service_id: serviceId || null,
-          starts_at: localDt.toISOString(),
-          notes,
-        }),
-      });
-      setShowNewModal(false);
+      const parsedDuration = Math.max(5, Math.min(720, Math.round(Number(durationMinutes) || 60)));
+      const endDt = new Date(localDt.getTime() + parsedDuration * 60_000);
+      const parsedPriceEur = parseFloat(priceEur.replace(",", "."));
+      const priceCents = Number.isFinite(parsedPriceEur) && parsedPriceEur >= 0
+        ? Math.round(parsedPriceEur * 100)
+        : 0;
+
+      if (editingAppt) {
+        await apiFetch(`/api/appointments/${editingAppt.id}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            service_ids: selectedServiceIds,
+            service_id: selectedServiceIds[0] || null,
+            starts_at: localDt.toISOString(),
+            ends_at: endDt.toISOString(),
+            price_cents: priceCents,
+            notes: notes || null,
+          }),
+        });
+      } else {
+        await apiFetch("/api/appointments", {
+          method: "POST",
+          body: JSON.stringify({
+            client_id: selectedClientId || undefined,
+            client_name: selectedClientId ? undefined : clientName,
+            client_phone: selectedClientId ? undefined : clientPhone,
+            service_ids: selectedServiceIds,
+            service_id: selectedServiceIds[0] || null,
+            starts_at: localDt.toISOString(),
+            ends_at: endDt.toISOString(),
+            price_cents: priceCents,
+            notes,
+          }),
+        });
+      }
+      setShowModal(false);
+      setEditingAppt(null);
       setClientName("");
       setClientPhone("");
       setSelectedClientId("");
       setNotes("");
       await loadData();
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : "Errore salvataggio appuntamento");
     } finally {
       setSaving(false);
     }
@@ -213,10 +338,7 @@ export default function CalendarPage({ studio }: Props) {
         </div>
 
         <button
-          onClick={() => {
-            setDateInput(toDateInput(anchorDate));
-            setShowNewModal(true);
-          }}
+          onClick={openNewModal}
           className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2 rounded-button bg-primary hover:bg-primary-strong text-white text-xs font-semibold shadow-xs"
         >
           <Plus className="w-4 h-4" />
@@ -307,7 +429,9 @@ export default function CalendarPage({ studio }: Props) {
 
                 {/* Quick Actions */}
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line">
-                  {appt.status !== "confirmed" && appt.status !== "completed" && (
+                  {appt.status !== "confirmed" &&
+                    appt.status !== "completed" &&
+                    appt.status !== "cancelled_early" && (
                     <button
                       onClick={() => handleStatusChange(appt.id, "confirmed")}
                       className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-success-bg text-success hover:brightness-95 transition"
@@ -316,7 +440,7 @@ export default function CalendarPage({ studio }: Props) {
                       Conferma
                     </button>
                   )}
-                  {appt.status !== "completed" && (
+                  {appt.status !== "completed" && appt.status !== "cancelled_early" && (
                     <button
                       onClick={() => handleStatusChange(appt.id, "completed")}
                       className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-info-bg text-info hover:brightness-95 transition"
@@ -324,7 +448,9 @@ export default function CalendarPage({ studio }: Props) {
                       Completa (+{formatEuro(appt.price_cents)})
                     </button>
                   )}
-                  {appt.status !== "no_show" && appt.status !== "completed" && (
+                  {appt.status !== "no_show" &&
+                    appt.status !== "completed" &&
+                    appt.status !== "cancelled_early" && (
                     <button
                       onClick={() => handleStatusChange(appt.id, "no_show")}
                       className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-danger-bg text-danger hover:brightness-95 transition"
@@ -333,6 +459,26 @@ export default function CalendarPage({ studio }: Props) {
                       Segna Buca
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(appt)}
+                    className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-neutral-bg text-ink hover:bg-line transition"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Modifica / Sposta
+                  </button>
+                  {appt.status !== "cancelled_early" &&
+                    appt.status !== "completed" &&
+                    appt.status !== "no_show" && (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelAppointment(appt)}
+                        className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium border border-warning/30 bg-warning-bg text-warning hover:brightness-95 transition"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                        Disdici
+                      </button>
+                    )}
                   {(() => {
                     const isActive =
                       appt.status !== "cancelled_early" &&
@@ -353,18 +499,29 @@ export default function CalendarPage({ studio }: Props) {
                       </a>
                     );
                   })()}
-                  <button
-                    onClick={() => copyManageLink(appt)}
-                    className="min-h-11 ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium text-ink bg-neutral-bg hover:bg-line transition"
-                    title="Link per la cliente (conferma o sposta senza app)"
-                  >
-                    {copiedId === appt.id ? (
-                      <Check className="w-3.5 h-3.5 text-success" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                    {copiedId === appt.id ? "Copiato" : "Link cliente"}
-                  </button>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    <button
+                      onClick={() => copyManageLink(appt)}
+                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium text-ink bg-neutral-bg hover:bg-line transition"
+                      title="Link per la cliente (conferma o sposta senza app)"
+                    >
+                      {copiedId === appt.id ? (
+                        <Check className="w-3.5 h-3.5 text-success" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      {copiedId === appt.id ? "Copiato" : "Link cliente"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deletingId === appt.id}
+                      onClick={() => handleDeleteAppointment(appt)}
+                      className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted hover:text-danger hover:bg-danger-bg transition disabled:opacity-50"
+                      title="Elimina definitivamente appuntamento"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -372,22 +529,37 @@ export default function CalendarPage({ studio }: Props) {
         </div>
       )}
 
-      {/* New Appointment Modal */}
-      {showNewModal && (
+      {/* New / Edit Appointment Modal */}
+      {showModal && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="bg-card w-full sm:max-w-md rounded-t-3xl sm:rounded-[20px] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-ink">Nuovo Appuntamento</h2>
+              <h2 className="text-lg font-bold text-ink">
+                {editingAppt
+                  ? `Modifica appuntamento · ${editingAppt.client_name}`
+                  : "Nuovo Appuntamento"}
+              </h2>
               <button
-                onClick={() => setShowNewModal(false)}
+                type="button"
+                onClick={() => {
+                  setShowModal(false);
+                  setEditingAppt(null);
+                  setModalError(null);
+                }}
                 className="min-h-11 min-w-11 text-muted hover:text-ink text-sm"
               >
                 Chiudi
               </button>
             </div>
 
-            <form onSubmit={handleCreateAppointment} className="space-y-3.5">
-              {clients.length > 0 && (
+            {modalError && (
+              <div className="rounded-card bg-danger-bg border border-danger/30 text-danger text-xs p-3 font-medium">
+                {modalError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveAppointment} className="space-y-3.5">
+              {!editingAppt && clients.length > 0 && (
                 <div>
                   <label className="block text-xs font-medium text-muted mb-1">
                     Cliente esistente (oppure lascia vuoto per crearne una nuova)
@@ -407,8 +579,8 @@ export default function CalendarPage({ studio }: Props) {
                 </div>
               )}
 
-              {!selectedClientId && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {!editingAppt && !selectedClientId && (
+                <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-medium text-muted mb-1">
                       Nome e cognome *
@@ -426,30 +598,67 @@ export default function CalendarPage({ studio }: Props) {
                     <label className="block text-xs font-medium text-muted mb-1">
                       WhatsApp (per promemoria 24h)
                     </label>
-                    <input
-                      type="tel"
+                    <PhoneInput
                       value={clientPhone}
-                      onChange={(e) => setClientPhone(e.target.value)}
+                      onChange={setClientPhone}
                       placeholder="333 1234567"
-                      className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
                     />
                   </div>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-medium text-muted mb-1">Trattamento</label>
-                <select
-                  value={serviceId}
-                  onChange={(e) => setServiceId(e.target.value)}
-                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm bg-card"
-                >
-                  {services.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} — {formatEuro(s.price_cents)} ({s.duration_minutes} min)
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium text-muted">
+                    Trattamenti (puoi selezionarne più di uno)
+                  </label>
+                  {selectedServiceIds.length > 0 && (
+                    <span className="text-[11px] font-semibold text-primary">
+                      {selectedServiceIds.length} selezionat
+                      {selectedServiceIds.length === 1 ? "o" : "i"}
+                    </span>
+                  )}
+                </div>
+                {services.length === 0 ? (
+                  <p className="text-xs text-muted">Nessun trattamento configurato nel listino.</p>
+                ) : (
+                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                    {services.map((s) => {
+                      const active = selectedServiceIds.includes(s.id);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => toggleModalService(s.id)}
+                          className={`w-full text-left px-3 py-2 rounded-input border text-xs flex items-center justify-between gap-2 transition ${
+                            active
+                              ? "border-primary bg-blush text-ink"
+                              : "border-line bg-card text-muted hover:border-nude"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-ink truncate">{s.name}</p>
+                            <p className="text-[11px] text-muted">
+                              {formatEuro(s.price_cents)} · {s.duration_minutes} min
+                              {s.addon_duration_minutes
+                                ? ` (+${s.addon_duration_minutes} min se abbinato)`
+                                : ""}
+                            </p>
+                          </div>
+                          <span
+                            className={`size-5 shrink-0 rounded-full border grid place-items-center ${
+                              active
+                                ? "bg-primary border-primary text-white"
+                                : "border-field text-transparent"
+                            }`}
+                          >
+                            <Check className="w-3 h-3" strokeWidth={2.4} />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -475,6 +684,39 @@ export default function CalendarPage({ studio }: Props) {
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">
+                    Durata (minuti) *
+                  </label>
+                  <input
+                    type="number"
+                    min={5}
+                    max={720}
+                    required
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(e.target.value)}
+                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
+                  />
+                  <p className="text-[11px] text-muted mt-0.5">
+                    {formatDurationLabel(Number(durationMinutes) || 0)}
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">
+                    Prezzo (€) *
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    required
+                    value={priceEur}
+                    onChange={(e) => setPriceEur(e.target.value)}
+                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-muted mb-1">Note</label>
                 <input
@@ -491,7 +733,11 @@ export default function CalendarPage({ studio }: Props) {
                 disabled={saving}
                 className="min-h-11 min-w-11 w-full py-3 rounded-button bg-primary hover:bg-primary-strong text-white font-semibold text-sm disabled:opacity-60"
               >
-                {saving ? "Salvataggio..." : "Salva in agenda"}
+                {saving
+                  ? "Salvataggio..."
+                  : editingAppt
+                    ? "Salva modifiche"
+                    : "Salva in agenda"}
               </button>
             </form>
           </div>

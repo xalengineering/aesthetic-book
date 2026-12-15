@@ -68,8 +68,11 @@ import {
   DEFAULT_BOOKING_RULES,
   DEFAULT_OPENING_HOURS,
   PRIVACY_POLICY_VERSION,
+  type ServiceItem,
   type StudioClosureEntry,
 } from "../shared/types";
+import { isValidPhoneE164 } from "../shared/phone";
+import { computeServicesBundle } from "../shared/services";
 
 const app = new Hono<{ Bindings: AppBindings; Variables: AppVariables }>();
 
@@ -643,9 +646,19 @@ app.post("/api/services", requireAuth, async (c) => {
     description?: string;
     price_cents: number;
     duration_minutes: number;
+    addon_duration_minutes?: number | null;
     is_refill?: boolean;
     refill_weeks_recommended?: number | null;
   }>();
+
+  let addonDuration: number | null = null;
+  if (body.addon_duration_minutes !== undefined && body.addon_duration_minutes !== null && String(body.addon_duration_minutes) !== "") {
+    const parsedAddon = Math.round(Number(body.addon_duration_minutes));
+    if (!Number.isFinite(parsedAddon) || parsedAddon <= 0 || parsedAddon > 720) {
+      return c.json({ error: "Durata se abbinato non valida (1..720 min)" }, 400);
+    }
+    addonDuration = parsedAddon;
+  }
 
   if (
     !body.name?.trim() ||
@@ -662,8 +675,8 @@ app.post("/api/services", requireAuth, async (c) => {
 
   const id = crypto.randomUUID();
   await c.env.DB.prepare(
-    `INSERT INTO services (id, studio_id, name, description, price_cents, duration_minutes, is_refill, refill_weeks_recommended)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO services (id, studio_id, name, description, price_cents, duration_minutes, addon_duration_minutes, is_refill, refill_weeks_recommended)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       id,
@@ -672,6 +685,7 @@ app.post("/api/services", requireAuth, async (c) => {
       body.description?.trim().slice(0, 500) || null,
       Math.round(body.price_cents),
       Math.round(body.duration_minutes),
+      addonDuration,
       body.is_refill ? 1 : 0,
       body.refill_weeks_recommended ?? null
     )
@@ -689,6 +703,7 @@ app.put("/api/services/:id", requireAuth, async (c) => {
     description?: string | null;
     price_cents?: number;
     duration_minutes?: number;
+    addon_duration_minutes?: number | null;
     is_refill?: boolean;
     refill_weeks_recommended?: number | null;
     active?: boolean;
@@ -704,6 +719,19 @@ app.put("/api/services/:id", requireAuth, async (c) => {
     body.duration_minutes !== undefined
       ? Math.round(Number(body.duration_minutes))
       : existing.duration_minutes;
+
+  let nextAddonDuration: number | null = existing.addon_duration_minutes ?? null;
+  if (body.addon_duration_minutes !== undefined) {
+    if (body.addon_duration_minutes === null || String(body.addon_duration_minutes) === "") {
+      nextAddonDuration = null;
+    } else {
+      const parsedAddon = Math.round(Number(body.addon_duration_minutes));
+      if (!Number.isFinite(parsedAddon) || parsedAddon <= 0 || parsedAddon > 720) {
+        return c.json({ error: "Durata se abbinato non valida (1..720 min)" }, 400);
+      }
+      nextAddonDuration = parsedAddon;
+    }
+  }
 
   if (
     !nextName ||
@@ -721,7 +749,7 @@ app.put("/api/services/:id", requireAuth, async (c) => {
   await c.env.DB.prepare(
     `UPDATE services
      SET name = ?, description = ?, price_cents = ?, duration_minutes = ?,
-         is_refill = ?, refill_weeks_recommended = ?, active = ?
+         addon_duration_minutes = ?, is_refill = ?, refill_weeks_recommended = ?, active = ?
      WHERE id = ? AND studio_id = ?`
   )
     .bind(
@@ -733,6 +761,7 @@ app.put("/api/services/:id", requireAuth, async (c) => {
         : existing.description,
       nextPrice,
       nextDuration,
+      nextAddonDuration,
       body.is_refill !== undefined ? (body.is_refill ? 1 : 0) : existing.is_refill ? 1 : 0,
       body.refill_weeks_recommended !== undefined
         ? body.refill_weeks_recommended
@@ -834,29 +863,63 @@ app.post("/api/clients", requireAuth, async (c) => {
     );
   }
 
+  const rawPhone = body.phone_e164?.trim() || "";
+  const normalizedPhone = normalizePhoneE164(rawPhone);
+  if (rawPhone && !isValidPhoneE164(normalizedPhone)) {
+    return c.json(
+      { error: "Numero di telefono non valido (usa prefisso internazionale, es. +39 333...)" },
+      400
+    );
+  }
+  if (normalizedPhone) {
+    const dupPhone = await c.env.DB.prepare(
+      "SELECT id, full_name FROM clients WHERE studio_id = ? AND phone_e164 = ? LIMIT 1"
+    )
+      .bind(studioId, normalizedPhone)
+      .first<{ id: string; full_name: string }>();
+    if (dupPhone) {
+      return c.json(
+        {
+          error: `Esiste già una cliente con questo numero di telefono (${dupPhone.full_name}).`,
+        },
+        409
+      );
+    }
+  }
+
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   const retentionExpiry = computeClientRetentionExpiry();
-  await c.env.DB.prepare(
-    `INSERT INTO clients (
-       id, studio_id, full_name, phone_e164, ig_username, notes, allergies,
-       technical_profile_json, gdpr_health_consent_at, photo_consent_at, retention_expires_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  )
-    .bind(
-      id,
-      studioId,
-      body.full_name.trim(),
-      normalizePhoneE164(body.phone_e164),
-      body.ig_username?.trim().replace(/^@/, "") || null,
-      body.notes?.trim() || null,
-      body.allergies?.trim() || null,
-      techProfileJson,
-      body.gdpr_health_consent ? now : null,
-      body.photo_consent ? now : null,
-      retentionExpiry
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO clients (
+         id, studio_id, full_name, phone_e164, ig_username, notes, allergies,
+         technical_profile_json, gdpr_health_consent_at, photo_consent_at, retention_expires_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run();
+      .bind(
+        id,
+        studioId,
+        body.full_name.trim().slice(0, 120),
+        normalizedPhone,
+        body.ig_username?.trim().replace(/^@+/, "").slice(0, 60) || null,
+        body.notes?.trim() || null,
+        body.allergies?.trim() || null,
+        techProfileJson,
+        body.gdpr_health_consent ? now : null,
+        body.photo_consent ? now : null,
+        retentionExpiry
+      )
+      .run();
+  } catch (err) {
+    if (err instanceof Error && /unique/i.test(err.message)) {
+      return c.json(
+        { error: "Esiste già una cliente registrata con questo numero di telefono o contatto." },
+        409
+      );
+    }
+    throw err;
+  }
 
   const ip = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for");
   const ua = c.req.header("user-agent");
@@ -900,7 +963,7 @@ app.get("/api/clients/:id", requireAuth, async (c) => {
 
   const [{ results: history }, { results: photoRows }, consents] = await Promise.all([
     c.env.DB.prepare(
-      `SELECT a.*, s.name AS service_name
+      `SELECT a.*, COALESCE(a.service_names_snapshot, s.name) AS service_name
        FROM appointments a
        LEFT JOIN services s ON s.id = a.service_id AND s.studio_id = a.studio_id
        WHERE a.studio_id = ? AND a.client_id = ?
@@ -1018,37 +1081,80 @@ app.put("/api/clients/:id", requireAuth, async (c) => {
       ? Boolean(body.booking_blocked)
       : Boolean(existing.booking_blocked);
 
+  const nextFullName =
+    body.full_name !== undefined ? body.full_name.trim() : existing.full_name;
+  if (!nextFullName || nextFullName.length > 120) {
+    return c.json({ error: "Il nome della cliente è obbligatorio (max 120 caratteri)" }, 400);
+  }
+
+  let nextPhone = existing.phone_e164;
+  if (body.phone_e164 !== undefined) {
+    const rawPhone = body.phone_e164?.trim() || "";
+    nextPhone = normalizePhoneE164(rawPhone);
+    if (rawPhone && !isValidPhoneE164(nextPhone)) {
+      return c.json(
+        { error: "Numero di telefono non valido (usa prefisso internazionale, es. +39 333...)" },
+        400
+      );
+    }
+    if (nextPhone) {
+      const dupPhone = await c.env.DB.prepare(
+        "SELECT id, full_name FROM clients WHERE studio_id = ? AND phone_e164 = ? AND id != ? LIMIT 1"
+      )
+        .bind(studioId, nextPhone, id)
+        .first<{ id: string; full_name: string }>();
+      if (dupPhone) {
+        return c.json(
+          {
+            error: `Esiste già una cliente con questo numero di telefono (${dupPhone.full_name}).`,
+          },
+          409
+        );
+      }
+    }
+  }
+
   const retentionExpiry = computeClientRetentionExpiry();
 
-  await c.env.DB.prepare(
-    `UPDATE clients
-     SET full_name = ?, phone_e164 = ?, ig_username = ?, notes = ?, allergies = ?,
-         technical_profile_json = ?, gdpr_health_consent_at = ?, photo_consent_at = ?,
-         wa_reminder_consent_at = ?, wa_reminder_opt_out = ?, processing_restricted = ?,
-         no_show_count = ?, booking_blocked = ?, retention_expires_at = ?
-     WHERE id = ? AND studio_id = ?`
-  )
-    .bind(
-      body.full_name?.trim() ?? existing.full_name,
-      body.phone_e164 !== undefined ? normalizePhoneE164(body.phone_e164) : existing.phone_e164,
-      body.ig_username !== undefined
-        ? body.ig_username?.trim().replace(/^@/, "") || null
-        : existing.ig_username,
-      body.notes !== undefined ? body.notes : existing.notes,
-      nextAllergies,
-      nextTechProfileJson,
-      healthConsentAt,
-      photoConsentAt,
-      waConsentAt,
-      nextWaOptOut ? 1 : 0,
-      nextRestricted ? 1 : 0,
-      nextNoShowCount,
-      nextBookingBlocked ? 1 : 0,
-      retentionExpiry,
-      id,
-      studioId
+  try {
+    await c.env.DB.prepare(
+      `UPDATE clients
+       SET full_name = ?, phone_e164 = ?, ig_username = ?, notes = ?, allergies = ?,
+           technical_profile_json = ?, gdpr_health_consent_at = ?, photo_consent_at = ?,
+           wa_reminder_consent_at = ?, wa_reminder_opt_out = ?, processing_restricted = ?,
+           no_show_count = ?, booking_blocked = ?, retention_expires_at = ?
+       WHERE id = ? AND studio_id = ?`
     )
-    .run();
+      .bind(
+        nextFullName,
+        nextPhone,
+        body.ig_username !== undefined
+          ? body.ig_username?.trim().replace(/^@+/, "").slice(0, 60) || null
+          : existing.ig_username,
+        body.notes !== undefined ? body.notes : existing.notes,
+        nextAllergies,
+        nextTechProfileJson,
+        healthConsentAt,
+        photoConsentAt,
+        waConsentAt,
+        nextWaOptOut ? 1 : 0,
+        nextRestricted ? 1 : 0,
+        nextNoShowCount,
+        nextBookingBlocked ? 1 : 0,
+        retentionExpiry,
+        id,
+        studioId
+      )
+      .run();
+  } catch (err) {
+    if (err instanceof Error && /unique/i.test(err.message)) {
+      return c.json(
+        { error: "Esiste già una cliente registrata con questo numero di telefono o contatto." },
+        409
+      );
+    }
+    throw err;
+  }
 
   const ip = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for");
   const ua = c.req.header("user-agent");
@@ -1263,6 +1369,32 @@ app.get("/api/appointments", requireAuth, async (c) => {
   return c.json({ appointments });
 });
 
+async function resolveRequestedServices(
+  repo: ReturnType<typeof withStudioScope>,
+  serviceIdsInput?: string[],
+  singleServiceId?: string | null,
+  onlyActive = false
+): Promise<ServiceItem[]> {
+  const rawList =
+    Array.isArray(serviceIdsInput) && serviceIdsInput.length > 0
+      ? serviceIdsInput
+      : singleServiceId
+        ? [singleServiceId]
+        : [];
+  const uniqueIds = Array.from(
+    new Set(rawList.map((id) => String(id || "").trim()).filter(Boolean))
+  ).slice(0, 10);
+  const resolved: ServiceItem[] = [];
+  for (const sid of uniqueIds) {
+    const svc = await repo.getService(sid);
+    if (!svc || (onlyActive && !svc.active)) {
+      throw new StudioValidationError("Uno o più trattamenti selezionati non sono disponibili", 404 as 400);
+    }
+    resolved.push(svc);
+  }
+  return resolved;
+}
+
 app.post("/api/appointments", requireAuth, async (c) => {
   const studioId = c.get("studioId");
   const body = await c.req.json<{
@@ -1270,6 +1402,7 @@ app.post("/api/appointments", requireAuth, async (c) => {
     client_name?: string;
     client_phone?: string;
     service_id?: string | null;
+    service_ids?: string[];
     starts_at: string;
     ends_at?: string;
     price_cents?: number;
@@ -1292,7 +1425,14 @@ app.post("/api/appointments", requireAuth, async (c) => {
     if (!body.client_name?.trim() || body.client_name.trim().length > 120) {
       return c.json({ error: "Seleziona o inserisci il nome della cliente" }, 400);
     }
-    const phone = normalizePhoneE164(body.client_phone);
+    const rawPhone = body.client_phone?.trim() || "";
+    const phone = normalizePhoneE164(rawPhone);
+    if (rawPhone && !isValidPhoneE164(phone)) {
+      return c.json(
+        { error: "Numero di telefono non valido (usa prefisso internazionale, es. +39 333...)" },
+        400
+      );
+    }
     if (phone) {
       const existing = await c.env.DB.prepare(
         "SELECT id FROM clients WHERE studio_id = ? AND phone_e164 = ?"
@@ -1311,9 +1451,20 @@ app.post("/api/appointments", requireAuth, async (c) => {
     }
   }
 
-  const service = body.service_id ? await repo.getService(body.service_id) : null;
-  const durationMin = service?.duration_minutes ?? 60;
-  const priceCents = Math.round(Number(body.price_cents ?? service?.price_cents ?? 5000));
+  let resolvedServices: ServiceItem[] = [];
+  try {
+    resolvedServices = await resolveRequestedServices(repo, body.service_ids, body.service_id, false);
+  } catch (err) {
+    if (err instanceof StudioValidationError) {
+      return c.json({ error: err.message }, 404);
+    }
+    throw err;
+  }
+
+  const bundle = computeServicesBundle(resolvedServices);
+  const durationMin = bundle.totalDurationMinutes;
+  const defaultPrice = resolvedServices.length > 0 ? bundle.totalPriceCents : 5000;
+  const priceCents = Math.round(Number(body.price_cents ?? defaultPrice));
   const startDate = new Date(body.starts_at);
   if (Number.isNaN(startDate.getTime())) {
     return c.json({ error: "Data e ora di inizio non valide" }, 400);
@@ -1330,16 +1481,20 @@ app.post("/api/appointments", requireAuth, async (c) => {
 
   const id = crypto.randomUUID();
   const manageToken = generateToken(24);
+  const serviceIdsJson =
+    bundle.serviceIds.length > 0 ? JSON.stringify(bundle.serviceIds) : null;
 
   await c.env.DB.prepare(
-    `INSERT INTO appointments (id, studio_id, client_id, service_id, starts_at, ends_at, price_cents, source, status, manage_token, notes)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', 'booked', ?, ?)`
+    `INSERT INTO appointments (id, studio_id, client_id, service_id, service_ids_json, service_names_snapshot, starts_at, ends_at, price_cents, source, status, manage_token, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'manual', 'booked', ?, ?)`
   )
     .bind(
       id,
       studioId,
       clientId,
-      service?.id || null,
+      bundle.primaryServiceId,
+      serviceIdsJson,
+      bundle.displayName,
       startDate.toISOString(),
       endDate.toISOString(),
       priceCents,
@@ -1359,6 +1514,8 @@ app.put("/api/appointments/:id", requireAuth, async (c) => {
     ends_at?: string;
     price_cents?: number;
     notes?: string | null;
+    service_id?: string | null;
+    service_ids?: string[];
   }>();
 
   const current = await c.env.DB.prepare(
@@ -1367,6 +1524,33 @@ app.put("/api/appointments/:id", requireAuth, async (c) => {
     .bind(id, studioId)
     .first<Record<string, unknown>>();
   if (!current) return c.json({ error: "Appuntamento non trovato" }, 404);
+
+  const repo = withStudioScope(c.env.DB, studioId);
+  let nextServiceId = (current.service_id as string | null) ?? null;
+  let nextServiceIdsJson = (current.service_ids_json as string | null) ?? null;
+  let nextServiceNamesSnapshot = (current.service_names_snapshot as string | null) ?? null;
+
+  if (body.service_ids !== undefined || body.service_id !== undefined) {
+    let resolvedServices: ServiceItem[] = [];
+    try {
+      resolvedServices = await resolveRequestedServices(
+        repo,
+        body.service_ids,
+        body.service_id,
+        false
+      );
+    } catch (err) {
+      if (err instanceof StudioValidationError) {
+        return c.json({ error: err.message }, 404);
+      }
+      throw err;
+    }
+    const bundle = computeServicesBundle(resolvedServices);
+    nextServiceId = bundle.primaryServiceId;
+    nextServiceIdsJson =
+      bundle.serviceIds.length > 0 ? JSON.stringify(bundle.serviceIds) : null;
+    nextServiceNamesSnapshot = bundle.displayName;
+  }
 
   const nextStartsDate = new Date(String(body.starts_at ?? current.starts_at));
   const nextEndsDate = new Date(String(body.ends_at ?? current.ends_at));
@@ -1382,21 +1566,105 @@ app.put("/api/appointments/:id", requireAuth, async (c) => {
     return c.json({ error: "Parametri appuntamento non validi" }, 400);
   }
 
-  await c.env.DB.prepare(
-    `UPDATE appointments
-     SET starts_at = ?, ends_at = ?, price_cents = ?, notes = ?
-     WHERE id = ? AND studio_id = ?`
-  )
-    .bind(
-      nextStartsDate.toISOString(),
-      nextEndsDate.toISOString(),
-      nextPrice,
-      body.notes !== undefined ? (body.notes ? body.notes.slice(0, 500) : null) : current.notes,
-      id,
-      studioId
-    )
-    .run();
+  const nextStartsIso = nextStartsDate.toISOString();
+  const nextEndsIso = nextEndsDate.toISOString();
+  const startsChanged = nextStartsIso !== String(current.starts_at);
+  const nextStatus =
+    startsChanged && String(current.status) === "reminder_sent"
+      ? "booked"
+      : String(current.status);
+  const nextReminderSentAt = startsChanged
+    ? null
+    : ((current.reminder_sent_at as string | null) ?? null);
+  const nextNotes =
+    body.notes !== undefined
+      ? body.notes
+        ? body.notes.trim().slice(0, 500) || null
+        : null
+      : ((current.notes as string | null) ?? null);
 
+  if (startsChanged) {
+    try {
+      await c.env.DB.prepare(
+        `UPDATE appointments
+         SET service_id = ?, service_ids_json = ?, service_names_snapshot = ?,
+             starts_at = ?, ends_at = ?, price_cents = ?, notes = ?,
+             status = ?, reminder_sent_at = NULL, reminder_wamid = NULL
+         WHERE id = ? AND studio_id = ?`
+      )
+        .bind(
+          nextServiceId,
+          nextServiceIdsJson,
+          nextServiceNamesSnapshot,
+          nextStartsIso,
+          nextEndsIso,
+          nextPrice,
+          nextNotes,
+          nextStatus,
+          id,
+          studioId
+        )
+        .run();
+    } catch {
+      await c.env.DB.prepare(
+        `UPDATE appointments
+         SET service_id = ?, service_ids_json = ?, service_names_snapshot = ?,
+             starts_at = ?, ends_at = ?, price_cents = ?, notes = ?,
+             status = ?, reminder_sent_at = NULL
+         WHERE id = ? AND studio_id = ?`
+      )
+        .bind(
+          nextServiceId,
+          nextServiceIdsJson,
+          nextServiceNamesSnapshot,
+          nextStartsIso,
+          nextEndsIso,
+          nextPrice,
+          nextNotes,
+          nextStatus,
+          id,
+          studioId
+        )
+        .run();
+    }
+  } else {
+    await c.env.DB.prepare(
+      `UPDATE appointments
+       SET service_id = ?, service_ids_json = ?, service_names_snapshot = ?,
+           starts_at = ?, ends_at = ?, price_cents = ?, notes = ?,
+           status = ?, reminder_sent_at = ?
+       WHERE id = ? AND studio_id = ?`
+    )
+      .bind(
+        nextServiceId,
+        nextServiceIdsJson,
+        nextServiceNamesSnapshot,
+        nextStartsIso,
+        nextEndsIso,
+        nextPrice,
+        nextNotes,
+        nextStatus,
+        nextReminderSentAt,
+        id,
+        studioId
+      )
+      .run();
+  }
+
+  return c.json({ ok: true });
+});
+
+app.delete("/api/appointments/:id", requireAuth, async (c) => {
+  const studioId = c.get("studioId");
+  const id = c.req.param("id");
+  const res = await c.env.DB.prepare(
+    "DELETE FROM appointments WHERE id = ? AND studio_id = ?"
+  )
+    .bind(id, studioId)
+    .run();
+  if ((res.meta?.changes ?? 0) === 0) {
+    return c.json({ error: "Appuntamento non trovato" }, 404);
+  }
   return c.json({ ok: true });
 });
 
@@ -1698,6 +1966,8 @@ app.get("/api/public/studio/:slug/slots", async (c) => {
 
   const dateStr = (c.req.query("date") || "").trim();
   const serviceId = (c.req.query("serviceId") || "").trim();
+  const serviceIdsRaw = (c.req.query("serviceIds") || "").trim();
+  const durationMinutesRaw = (c.req.query("durationMinutes") || "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
     return c.json({ error: "Formato data non valido (YYYY-MM-DD)" }, 400);
   }
@@ -1713,8 +1983,32 @@ app.get("/api/public/studio/:slug/slots", async (c) => {
 
   const studio = mapStudioRow(row);
   const repo = withStudioScope(c.env.DB, studio.id);
-  const service = await repo.getService(serviceId);
-  if (!service || !service.active) {
+
+  let targetDurationMinutes: number;
+  const requestedIds = serviceIdsRaw
+    ? serviceIdsRaw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : serviceId
+      ? [serviceId]
+      : [];
+
+  if (requestedIds.length > 0) {
+    let resolvedServices: ServiceItem[] = [];
+    try {
+      resolvedServices = await resolveRequestedServices(repo, requestedIds, null, true);
+    } catch {
+      return c.json({ error: "Servizio non trovato" }, 404);
+    }
+    targetDurationMinutes = computeServicesBundle(resolvedServices).totalDurationMinutes;
+  } else if (durationMinutesRaw) {
+    const parsedDur = Math.round(Number(durationMinutesRaw));
+    if (!Number.isFinite(parsedDur) || parsedDur < 15 || parsedDur > 720) {
+      return c.json({ error: "Durata non valida" }, 400);
+    }
+    targetDurationMinutes = parsedDur;
+  } else {
     return c.json({ error: "Servizio non trovato" }, 404);
   }
 
@@ -1743,7 +2037,7 @@ app.get("/api/public/studio/:slug/slots", async (c) => {
   const slots = getAvailableSlots({
     dateStr,
     openingHours: studio.opening_hours,
-    durationMinutes: service.duration_minutes,
+    durationMinutes: targetDurationMinutes,
     pauseMinutes: studio.booking_rules.pause_minutes,
     existingAppointments: existing,
     lastBookingTime: studio.booking_rules.last_booking_time,
@@ -1797,7 +2091,8 @@ app.post("/api/public/studio/:slug/book", async (c) => {
   const repo = withStudioScope(c.env.DB, studio.id);
 
   const body = await c.req.json<{
-    service_id: string;
+    service_id?: string;
+    service_ids?: string[];
     starts_at: string;
     full_name: string;
     phone: string;
@@ -1807,12 +2102,14 @@ app.post("/api/public/studio/:slug/book", async (c) => {
     wa_reminder_consent?: boolean;
   }>();
 
+  const hasServices =
+    (Array.isArray(body.service_ids) && body.service_ids.length > 0) || Boolean(body.service_id);
   if (
     !body.full_name?.trim() ||
     body.full_name.trim().length > 120 ||
     !body.phone?.trim() ||
     !body.starts_at ||
-    !body.service_id
+    !hasServices
   ) {
     return c.json({ error: "Compila tutti i campi obbligatori" }, 400);
   }
@@ -1822,10 +2119,16 @@ app.post("/api/public/studio/:slug/book", async (c) => {
   }
   const waOptIn = Boolean(body.wa_reminder_consent);
 
-  const service = await repo.getService(body.service_id);
-  if (!service || !service.active) {
+  let resolvedServices: ServiceItem[] = [];
+  try {
+    resolvedServices = await resolveRequestedServices(repo, body.service_ids, body.service_id, true);
+  } catch {
     return c.json({ error: "Servizio non disponibile" }, 404);
   }
+  if (resolvedServices.length === 0) {
+    return c.json({ error: "Servizio non disponibile" }, 404);
+  }
+  const bundle = computeServicesBundle(resolvedServices);
 
   const phoneE164 = normalizePhoneE164(body.phone);
   if (!phoneE164 || !/^\+\d{8,15}$/.test(phoneE164)) {
@@ -1860,7 +2163,7 @@ app.post("/api/public/studio/:slug/book", async (c) => {
   if (closure.closed) {
     return c.json({ error: closure.label || "Lo studio è chiuso in questa giornata." }, 400);
   }
-  const endDate = new Date(startDate.getTime() + service.duration_minutes * 60_000);
+  const endDate = new Date(startDate.getTime() + bundle.totalDurationMinutes * 60_000);
   if (
     hasBlockedHalfDayOverlap(
       startDate.getTime(),
@@ -1881,7 +2184,7 @@ app.post("/api/public/studio/:slug/book", async (c) => {
   const availableSlots = getAvailableSlots({
     dateStr: reqDateStr,
     openingHours: studio.opening_hours,
-    durationMinutes: service.duration_minutes,
+    durationMinutes: bundle.totalDurationMinutes,
     pauseMinutes: studio.booking_rules.pause_minutes,
     existingAppointments: existingAppts,
     lastBookingTime: studio.booking_rules.last_booking_time,
@@ -1978,8 +2281,8 @@ app.post("/api/public/studio/:slug/book", async (c) => {
   const manageToken = generateToken(24);
 
   const insRes = await c.env.DB.prepare(
-    `INSERT INTO appointments (id, studio_id, client_id, service_id, starts_at, ends_at, price_cents, source, status, manage_token, notes)
-     SELECT ?, ?, ?, ?, ?, ?, ?, 'web_link', 'booked', ?, ?
+    `INSERT INTO appointments (id, studio_id, client_id, service_id, service_ids_json, service_names_snapshot, starts_at, ends_at, price_cents, source, status, manage_token, notes)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'web_link', 'booked', ?, ?
      WHERE NOT EXISTS (
        SELECT 1 FROM appointments a2
        WHERE a2.studio_id = ?
@@ -1992,10 +2295,12 @@ app.post("/api/public/studio/:slug/book", async (c) => {
       appointmentId,
       studio.id,
       clientId,
-      service.id,
+      bundle.primaryServiceId,
+      JSON.stringify(bundle.serviceIds),
+      bundle.displayName,
       matchedSlot.starts_at,
       matchedSlot.ends_at,
-      service.price_cents,
+      bundle.totalPriceCents,
       manageToken,
       body.notes?.trim().slice(0, 500) || null,
       studio.id,
@@ -2044,12 +2349,12 @@ app.use("/api/public/manage/*", async (c, next) => {
 
 app.get("/api/public/manage/:token", async (c) => {
   const row = await c.env.DB.prepare(
-    `SELECT a.id, a.service_id, a.starts_at, a.ends_at, a.status,
+    `SELECT a.id, a.service_id, a.service_ids_json, a.service_names_snapshot, a.starts_at, a.ends_at, a.status,
             c.full_name AS client_name, COALESCE(c.wa_reminder_opt_out, 0) AS wa_reminder_opt_out,
             s.name AS studio_name, s.slug AS studio_slug,
             s.booking_rules_json,
             s.address AS studio_address, s.address_notes AS studio_address_notes,
-            COALESCE(sv.name, 'Trattamento') AS service_name
+            COALESCE(a.service_names_snapshot, sv.name, 'Trattamento') AS service_name
      FROM appointments a
      JOIN clients c ON c.id = a.client_id AND c.studio_id = a.studio_id
      JOIN studios s ON s.id = a.studio_id
@@ -2074,6 +2379,26 @@ app.get("/api/public/manage/:token", async (c) => {
   } catch {
     parsedRules = {};
   }
+  let parsedServiceIds: string[] = [];
+  try {
+    if (typeof row.service_ids_json === "string") {
+      const rawIds = JSON.parse(row.service_ids_json);
+      if (Array.isArray(rawIds)) {
+        parsedServiceIds = rawIds.filter((x): x is string => typeof x === "string" && x.length > 0);
+      }
+    }
+  } catch {
+    parsedServiceIds = [];
+  }
+  if (parsedServiceIds.length === 0 && typeof row.service_id === "string" && row.service_id) {
+    parsedServiceIds = [row.service_id];
+  }
+  const durationMinutes = Math.max(
+    15,
+    Math.round(
+      (Date.parse(String(row.ends_at)) - Date.parse(String(row.starts_at))) / 60_000
+    ) || 60
+  );
   const cancelNoticeHours = Number(parsedRules.cancel_notice_hours ?? 24);
   const hoursUntilStart = (new Date(String(row.starts_at)).getTime() - Date.now()) / 3600_000;
   const canCancelOnline = cancelNoticeHours <= 0 || hoursUntilStart >= cancelNoticeHours;
@@ -2093,7 +2418,9 @@ app.get("/api/public/manage/:token", async (c) => {
       can_cancel_online: canCancelOnline,
       client_name: String(row.client_name),
       service_id: (row.service_id as string | null) ?? null,
+      service_ids: parsedServiceIds,
       service_name: String(row.service_name),
+      duration_minutes: durationMinutes,
       starts_at: String(row.starts_at),
       ends_at: String(row.ends_at),
       status: String(row.status),
@@ -2264,7 +2591,15 @@ app.post("/api/public/manage/:token/reschedule", async (c) => {
   if (closure.closed) {
     return c.json({ error: closure.label || "Lo studio è chiuso in questa giornata." }, 400);
   }
-  const endDate = new Date(startDate.getTime() + appt.duration_minutes * 60_000);
+  const actualDurationMinutes = Math.round(
+    (Date.parse(appt.ends_at) - Date.parse(appt.starts_at)) / 60_000
+  );
+  const effectiveDurationMinutes =
+    Number.isFinite(actualDurationMinutes) && actualDurationMinutes > 0
+      ? actualDurationMinutes
+      : appt.duration_minutes;
+
+  const endDate = new Date(startDate.getTime() + effectiveDurationMinutes * 60_000);
   if (hasBlockedHalfDayOverlap(startDate.getTime(), endDate.getTime(), reqDateStr, closures, closedDates, tz)) {
     return c.json({ error: "Lo studio è chiuso in questa fascia oraria." }, 400);
   }
@@ -2281,7 +2616,7 @@ app.post("/api/public/manage/:token/reschedule", async (c) => {
   const availableSlots = getAvailableSlots({
     dateStr: reqDateStr,
     openingHours,
-    durationMinutes: appt.duration_minutes,
+    durationMinutes: effectiveDurationMinutes,
     pauseMinutes,
     existingAppointments: otherAppts,
     lastBookingTime,

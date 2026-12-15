@@ -114,6 +114,7 @@ export interface ServiceItem {
   description: string | null;
   price_cents: number;
   duration_minutes: number;
+  addon_duration_minutes?: number | null;
   is_refill: boolean;
   refill_weeks_recommended: number | null;
   active: boolean;
@@ -173,6 +174,7 @@ export interface AppointmentRecord {
   client_name?: string;
   client_phone?: string | null;
   service_id: string | null;
+  service_ids?: string[];
   service_name?: string | null;
   starts_at: string;
   ends_at: string;

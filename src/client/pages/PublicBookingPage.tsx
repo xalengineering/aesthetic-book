@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router";
-import { CheckCircle2, Clock } from "lucide-react";
+import { Check, CheckCircle2, Clock } from "lucide-react";
 import { apiFetch, formatEuro } from "../lib/api";
 import type { ServiceItem } from "../../shared/types";
+import { computeServicesBundle, formatDurationLabel } from "../../shared/services";
+import { PhoneInput } from "../components/ui";
 
 interface PublicStudioInfo {
   name: string;
@@ -21,7 +23,7 @@ export default function PublicBookingPage() {
   const { slug } = useParams<{ slug: string }>();
   const [studio, setStudio] = useState<PublicStudioInfo | null>(null);
   const [services, setServices] = useState<ServiceItem[]>([]);
-  const [selectedService, setSelectedService] = useState<ServiceItem | null>(null);
+  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([]);
   const [dateStr, setDateStr] = useState(() => {
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
@@ -40,6 +42,21 @@ export default function PublicBookingPage() {
   const [error, setError] = useState<string | null>(null);
   const [loadingSlots, setLoadingSlots] = useState(false);
 
+  const selectedServices = useMemo(
+    () =>
+      selectedServiceIds
+        .map((id) => services.find((s) => s.id === id))
+        .filter((s): s is ServiceItem => Boolean(s)),
+    [selectedServiceIds, services]
+  );
+  const bundle = useMemo(() => computeServicesBundle(selectedServices), [selectedServices]);
+
+  function toggleService(id: string) {
+    setSelectedServiceIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
   useEffect(() => {
     if (!slug) return;
     apiFetch<{ studio: PublicStudioInfo; services: ServiceItem[] }>(`/api/public/studio/${slug}`)
@@ -56,29 +73,36 @@ export default function PublicBookingPage() {
   }, [slug]);
 
   useEffect(() => {
-    if (!slug || !selectedService || !dateStr) return;
+    if (!slug || selectedServiceIds.length === 0 || !dateStr) {
+      setSlots([]);
+      setSelectedSlot(null);
+      return;
+    }
     setLoadingSlots(true);
     setSelectedSlot(null);
     setClosureLabel(null);
     apiFetch<{ slots: SlotItem[]; closure_label?: string | null }>(
-      `/api/public/studio/${slug}/slots?date=${dateStr}&serviceId=${selectedService.id}`
+      `/api/public/studio/${slug}/slots?date=${dateStr}&serviceIds=${encodeURIComponent(
+        selectedServiceIds.join(",")
+      )}`
     )
       .then((res) => {
         setSlots(res.slots);
         setClosureLabel(res.closure_label ?? null);
       })
       .finally(() => setLoadingSlots(false));
-  }, [slug, selectedService, dateStr]);
+  }, [slug, selectedServiceIds, dateStr]);
 
   async function handleBook(e: React.FormEvent) {
     e.preventDefault();
-    if (!slug || !selectedService || !selectedSlot) return;
+    if (!slug || selectedServiceIds.length === 0 || !selectedSlot) return;
     setError(null);
     try {
       const res = await apiFetch<{ manage_token: string }>(`/api/public/studio/${slug}/book`, {
         method: "POST",
         body: JSON.stringify({
-          service_id: selectedService.id,
+          service_id: selectedServiceIds[0],
+          service_ids: selectedServiceIds,
           starts_at: selectedSlot.starts_at,
           full_name: fullName,
           phone,
@@ -94,7 +118,7 @@ export default function PublicBookingPage() {
     }
   }
 
-  if (bookedToken && studio && selectedService && selectedSlot) {
+  if (bookedToken && studio && selectedServices.length > 0 && selectedSlot) {
     return (
       <div className="min-h-screen bg-blush flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-card rounded-[20px] border border-nude p-6 text-center space-y-4 shadow-xs">
@@ -105,7 +129,7 @@ export default function PublicBookingPage() {
           <h1 className="font-display text-xl font-semibold text-ink">Prenotazione registrata!</h1>
           <p className="text-sm text-muted">
             Abbiamo riservato il tuo posto da <strong>{studio.name}</strong> per{" "}
-            <strong>{selectedService.name}</strong> il <strong>{dateStr}</strong> alle{" "}
+            <strong>{bundle.displayName}</strong> il <strong>{dateStr}</strong> alle{" "}
             <strong>{selectedSlot.label_local}</strong>.
           </p>
           <p className="text-xs text-muted leading-relaxed">
@@ -144,31 +168,65 @@ export default function PublicBookingPage() {
 
         {/* Step 1: Servizio */}
         <div className="bg-card rounded-card border border-line p-4 space-y-2.5">
-          <p className="text-xs font-bold text-muted uppercase">1. Scegli il trattamento</p>
-          {services.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setSelectedService(s)}
-              className={`min-h-11 min-w-11 w-full text-left p-3.5 rounded-button border transition flex items-center justify-between ${
-                selectedService?.id === s.id
-                  ? "border-primary bg-blush"
-                  : "border-line hover:border-nude"
-              }`}
-            >
-              <div>
-                <p className="font-semibold text-sm text-ink">{s.name}</p>
-                <p className="text-xs text-muted inline-flex items-center gap-1">
-                  <Clock className="w-3 h-3" /> {s.duration_minutes} min
-                </p>
-              </div>
-              <span className="font-bold text-sm text-primary">{formatEuro(s.price_cents)}</span>
-            </button>
-          ))}
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold text-muted uppercase">1. Scegli i trattamenti</p>
+            <span className="text-[11px] text-muted">Anche più di uno</span>
+          </div>
+          {services.map((s) => {
+            const isSelected = selectedServiceIds.includes(s.id);
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => toggleService(s.id)}
+                className={`min-h-11 min-w-11 w-full text-left p-3.5 rounded-button border transition flex items-center justify-between gap-3 ${
+                  isSelected
+                    ? "border-primary bg-blush"
+                    : "border-line hover:border-nude"
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-sm text-ink">{s.name}</p>
+                  <p className="text-xs text-muted inline-flex items-center gap-1">
+                    <Clock className="w-3 h-3" /> {s.duration_minutes} min
+                    {s.addon_duration_minutes && selectedServiceIds.length > 0 && !isSelected
+                      ? ` (+${s.addon_duration_minutes} min se abbinato)`
+                      : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-bold text-sm text-primary">{formatEuro(s.price_cents)}</span>
+                  <span
+                    className={`size-5 rounded-full border grid place-items-center ${
+                      isSelected
+                        ? "bg-primary border-primary text-white"
+                        : "border-field text-transparent"
+                    }`}
+                  >
+                    <Check className="w-3 h-3" strokeWidth={2.4} />
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+          {selectedServices.length > 0 && (
+            <div className="rounded-input bg-canvas border border-line px-3 py-2 flex items-center justify-between text-xs">
+              <span className="text-muted">
+                <strong className="text-ink">{selectedServices.length}</strong>{" "}
+                {selectedServices.length === 1 ? "trattamento" : "trattamenti"} ·{" "}
+                <strong className="text-ink">
+                  {formatDurationLabel(bundle.totalDurationMinutes)}
+                </strong>
+              </span>
+              <span className="font-bold text-primary">
+                Totale {formatEuro(bundle.totalPriceCents)}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Step 2: Data & Orario */}
-        {selectedService && (() => {
+        {selectedServices.length > 0 && (() => {
           const minAdvanceHours = studio?.booking_rules?.min_advance_hours ?? 48;
           const minD = new Date();
           minD.setDate(minD.getDate() + Math.floor(minAdvanceHours / 24));
@@ -233,13 +291,11 @@ export default function PublicBookingPage() {
               placeholder="Nome e cognome *"
               className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
             />
-            <input
+            <PhoneInput
               required
-              type="tel"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="Numero WhatsApp (per promemoria 24h) *"
-              className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
+              onChange={setPhone}
+              placeholder="Numero WhatsApp (333 1234567) *"
             />
             <input
               value={notes}

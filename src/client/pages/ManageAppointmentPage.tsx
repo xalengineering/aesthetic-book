@@ -16,7 +16,9 @@ interface ManagedAppointment {
   can_cancel_online?: boolean;
   client_name: string;
   service_id: string | null;
+  service_ids?: string[];
   service_name: string;
+  duration_minutes?: number;
   starts_at: string;
   status: string;
   wa_reminder_opt_out?: boolean;
@@ -62,10 +64,17 @@ export default function ManageAppointmentPage() {
   }, [token]);
 
   useEffect(() => {
-    if (!rescheduleMode || !appt?.studio_slug || !appt.service_id) return;
+    if (!rescheduleMode || !appt?.studio_slug) return;
+    const queryParam = appt.duration_minutes
+      ? `durationMinutes=${appt.duration_minutes}`
+      : appt.service_ids && appt.service_ids.length > 0
+        ? `serviceIds=${encodeURIComponent(appt.service_ids.join(","))}`
+        : appt.service_id
+          ? `serviceId=${encodeURIComponent(appt.service_id)}`
+          : "durationMinutes=60";
     setClosureLabel(null);
     apiFetch<{ slots: SlotItem[]; closure_label?: string | null }>(
-      `/api/public/studio/${appt.studio_slug}/slots?date=${dateStr}&serviceId=${appt.service_id}`
+      `/api/public/studio/${appt.studio_slug}/slots?date=${dateStr}&${queryParam}`
     ).then((res) => {
       setSlots(res.slots);
       setClosureLabel(res.closure_label ?? null);

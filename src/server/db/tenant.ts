@@ -9,7 +9,10 @@ import type {
   TechnicalProfile,
 } from "../../shared/types";
 import { DEFAULT_BOOKING_RULES, DEFAULT_OPENING_HOURS } from "../../shared/types";
+import { normalizePhoneE164 } from "../../shared/phone";
 import { escapeSqlLike } from "../security";
+
+export { normalizePhoneE164 };
 
 export class StudioValidationError extends Error {
   readonly statusCode: 400 | 409;
@@ -27,19 +30,6 @@ function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
   } catch {
     return fallback;
   }
-}
-
-export function normalizePhoneE164(input: string | null | undefined): string | null {
-  if (!input) return null;
-  const cleaned = input.replace(/[^\d+]/g, "");
-  if (!cleaned) return null;
-  if (cleaned.startsWith("+")) return cleaned;
-  if (cleaned.startsWith("00")) return `+${cleaned.slice(2)}`;
-  // Default Italia (+39) per numeri mobili locali da 9-10 cifre
-  if (cleaned.length >= 9 && cleaned.length <= 10 && cleaned.startsWith("3")) {
-    return `+39${cleaned}`;
-  }
-  return `+${cleaned}`;
 }
 
 export function mapStudioRow(row: Record<string, unknown>): Studio {
@@ -196,6 +186,8 @@ export function withStudioScope(db: D1Database, studioId: string) {
         description: (r.description as string) || null,
         price_cents: Number(r.price_cents),
         duration_minutes: Number(r.duration_minutes),
+        addon_duration_minutes:
+          r.addon_duration_minutes != null ? Number(r.addon_duration_minutes) : null,
         is_refill: Number(r.is_refill) === 1,
         refill_weeks_recommended:
           r.refill_weeks_recommended !== null ? Number(r.refill_weeks_recommended) : null,
@@ -217,6 +209,8 @@ export function withStudioScope(db: D1Database, studioId: string) {
         description: (r.description as string) || null,
         price_cents: Number(r.price_cents),
         duration_minutes: Number(r.duration_minutes),
+        addon_duration_minutes:
+          r.addon_duration_minutes != null ? Number(r.addon_duration_minutes) : null,
         is_refill: Number(r.is_refill) === 1,
         refill_weeks_recommended:
           r.refill_weeks_recommended !== null ? Number(r.refill_weeks_recommended) : null,
@@ -313,7 +307,9 @@ export function withStudioScope(db: D1Database, studioId: string) {
     },
 
     async listAppointments(fromIso?: string, toIso?: string): Promise<AppointmentRecord[]> {
-      let sql = `SELECT a.*, c.full_name AS client_name, c.phone_e164 AS client_phone, s.name AS service_name
+      let sql = `SELECT a.*, c.full_name AS client_name, c.phone_e164 AS client_phone,
+                        COALESCE(a.service_names_snapshot, s.name) AS resolved_service_name,
+                        s.name AS service_name
                  FROM appointments a
                  LEFT JOIN clients c ON c.id = a.client_id AND c.studio_id = a.studio_id
                  LEFT JOIN services s ON s.id = a.service_id AND s.studio_id = a.studio_id
@@ -332,25 +328,36 @@ export function withStudioScope(db: D1Database, studioId: string) {
         .prepare(sql)
         .bind(...params)
         .all<Record<string, unknown>>();
-      return results.map((r) => ({
-        id: String(r.id),
-        studio_id: String(r.studio_id),
-        client_id: String(r.client_id),
-        client_name: (r.client_name as string) || "Cliente",
-        client_phone: (r.client_phone as string) || null,
-        service_id: (r.service_id as string) || null,
-        service_name: (r.service_name as string) || null,
-        starts_at: String(r.starts_at),
-        ends_at: String(r.ends_at),
-        price_cents: Number(r.price_cents),
-        source: r.source as AppointmentRecord["source"],
-        status: r.status as AppointmentRecord["status"],
-        reminder_sent_at: (r.reminder_sent_at as string) || null,
-        confirmed_at: (r.confirmed_at as string) || null,
-        manage_token: String(r.manage_token),
-        notes: (r.notes as string) || null,
-        created_at: String(r.created_at),
-      }));
+      return results.map((r) => {
+        const parsedServiceIds = safeParseJson<unknown[]>(
+          r.service_ids_json as string | null | undefined,
+          []
+        )
+          .filter((id): id is string => typeof id === "string" && id.length > 0);
+        const primaryId = (r.service_id as string) || null;
+        return {
+          id: String(r.id),
+          studio_id: String(r.studio_id),
+          client_id: String(r.client_id),
+          client_name: (r.client_name as string) || "Cliente",
+          client_phone: (r.client_phone as string) || null,
+          service_id: primaryId,
+          service_ids:
+            parsedServiceIds.length > 0 ? parsedServiceIds : primaryId ? [primaryId] : [],
+          service_name:
+            (r.resolved_service_name as string) || (r.service_name as string) || null,
+          starts_at: String(r.starts_at),
+          ends_at: String(r.ends_at),
+          price_cents: Number(r.price_cents),
+          source: r.source as AppointmentRecord["source"],
+          status: r.status as AppointmentRecord["status"],
+          reminder_sent_at: (r.reminder_sent_at as string) || null,
+          confirmed_at: (r.confirmed_at as string) || null,
+          manage_token: String(r.manage_token),
+          notes: (r.notes as string) || null,
+          created_at: String(r.created_at),
+        };
+      });
     },
 
     async listFinanceEntries(periodYm?: string): Promise<FinanceEntry[]> {

@@ -8,6 +8,7 @@ import {
 } from "@google/genai";
 import type { AppBindings } from "../env";
 import type { ServiceItem, Studio } from "../../shared/types";
+import { computeServicesBundle } from "../../shared/services";
 import { normalizePhoneE164, withStudioScope } from "../db/tenant";
 import {
   detectPromptInjectionAttempt,
@@ -98,7 +99,7 @@ const FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "get_available_slots",
     description:
-      "Calcola gli orari reali disponibili dello studio per una data specifica (YYYY-MM-DD).",
+      "Calcola gli orari reali disponibili dello studio per una data specifica (YYYY-MM-DD), anche per più trattamenti abbinati.",
     parametersJsonSchema: {
       type: "object",
       properties: {
@@ -108,7 +109,13 @@ const FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
         },
         service_name: {
           type: "string",
-          description: "Nome del trattamento desiderato, se indicato dalla cliente.",
+          description: "Nome del trattamento desiderato, se singolo.",
+        },
+        service_names: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Elenco di più trattamenti richiesti nella stessa seduta (es. ['Extension Ciglia', 'Laminazione']).",
         },
       },
       required: ["date"],
@@ -117,13 +124,19 @@ const FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: "book_appointment",
     description:
-      "Registra una nuova prenotazione reale in agenda solo dopo aver confermato servizio, orario ISO, nome completo e numero di telefono/WhatsApp della cliente.",
+      "Registra una nuova prenotazione reale in agenda solo dopo aver confermato uno o più trattamenti, orario ISO, nome completo e numero di telefono/WhatsApp della cliente.",
     parametersJsonSchema: {
       type: "object",
       properties: {
         service_name: {
           type: "string",
-          description: "Nome esatto o parziale del trattamento scelto dalla cliente.",
+          description: "Nome del trattamento scelto (se singolo).",
+        },
+        service_names: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Elenco dei trattamenti scelti se la cliente vuole abbinarne più di uno nella stessa seduta.",
         },
         starts_at_iso: {
           type: "string",
@@ -142,7 +155,7 @@ const FUNCTION_DECLARATIONS: FunctionDeclaration[] = [
           description: "Eventuali note brevi della cliente.",
         },
       },
-      required: ["service_name", "starts_at_iso", "client_name", "client_phone"],
+      required: ["starts_at_iso", "client_name", "client_phone"],
     },
   },
   {
@@ -322,6 +335,52 @@ function matchServiceByName(services: ServiceItem[], query?: string): ServiceIte
     (s) => s.name.toLowerCase().includes(q) || q.includes(s.name.toLowerCase())
   );
   return partial ?? null;
+}
+
+function matchServicesByQuery(
+  services: ServiceItem[],
+  serviceNamesArg: unknown,
+  serviceNameArg: unknown
+): { matched: ServiceItem[]; unmatched: string[] } {
+  const queries: string[] = [];
+  if (Array.isArray(serviceNamesArg)) {
+    for (const item of serviceNamesArg) {
+      if (typeof item === "string" && item.trim()) {
+        queries.push(item.trim().slice(0, 120));
+      }
+    }
+  }
+  if (queries.length === 0 && typeof serviceNameArg === "string" && serviceNameArg.trim()) {
+    const raw = serviceNameArg.trim().slice(0, 240);
+    // Only split on + or , if the whole string does not match a single service directly
+    if (matchServiceByName(services, raw)) {
+      queries.push(raw);
+    } else if (/[+,]/.test(raw)) {
+      for (const part of raw.split(/[+,]/)) {
+        if (part.trim()) queries.push(part.trim());
+      }
+    } else {
+      queries.push(raw);
+    }
+  }
+
+  const matched: ServiceItem[] = [];
+  const unmatched: string[] = [];
+  const seenIds = new Set<string>();
+
+  for (const q of queries.slice(0, 10)) {
+    const found = matchServiceByName(services, q);
+    if (found) {
+      if (!seenIds.has(found.id)) {
+        seenIds.add(found.id);
+        matched.push(found);
+      }
+    } else {
+      unmatched.push(q);
+    }
+  }
+
+  return { matched, unmatched };
 }
 
 async function fetchSlotsForDate(params: {
@@ -905,7 +964,7 @@ async function runGeminiLoop(params: {
       ? services
           .map(
             (s) =>
-              `- ${sanitizePromptField(s.name, 100)}: ${formatEuroFromCents(s.price_cents)} (${s.duration_minutes} min${s.is_refill ? ", refill" : ""})`
+              `- ${sanitizePromptField(s.name, 100)}: ${formatEuroFromCents(s.price_cents)} (${s.duration_minutes} min${s.addon_duration_minutes ? `, +${s.addon_duration_minutes} min se abbinato ad altro trattamento` : ""}${s.is_refill ? ", refill" : ""})`
           )
           .join("\n")
       : "- Nessun trattamento ancora configurato nel listino.";
@@ -925,7 +984,7 @@ Regole inderogabili:
 1. Trasparenza EU AI Act: presentati esplicitamente come assistente digitale (es. "Ciao! Sono ${safeAssistantName}, l'assistente digitale di ${safeStudioName}") SOLO nel tuo primo messaggio della conversazione. Se nella cronologia chat ti sei già presentata in precedenza, NON ripetere la presentazione e rispondi direttamente alla richiesta. Non fingere mai di essere la titolare umana.
 2. Per prezzi e trattamenti usa direttamente il listino reale riportato qui sopra (non serve chiamare list_services). Usa SEMPRE get_available_slots per verificare disponibilità reali e book_appointment per registrare prenotazioni. Non inventare MAI prezzi, trattamenti o orari.
 3. Chiusure e festività: se un giorno è di chiusura settimanale (es. sabato o domenica chiusi), festivo italiano o di chiusura straordinaria, dillo chiaramente alla cliente (es. "Di sabato siamo chiusi" o "Il 25 dicembre siamo chiusi per Natale") e proponi un giorno di apertura — NON dire genericamente che "non ci sono posti".
-4. Per prenotare tramite book_appointment ti servono: trattamento scelto, data e orario esatto dallo slot restituito da get_available_slots, nome completo della cliente e numero di telefono/WhatsApp.
+4. Per prenotare tramite book_appointment ti servono: trattamento (o elenco trattamenti con service_names se la cliente vuole abbinare più trattamenti nella stessa seduta), data e orario esatto dallo slot restituito da get_available_slots, nome completo della cliente e numero di telefono/WhatsApp. Quando la cliente chiede più trattamenti insieme, passa service_names sia a get_available_slots che a book_appointment.
 5. Puoi sempre ricordare alla cliente che può anche prenotare al volo dal link ${bookingUrl} (dove trova anche l'informativa privacy prima di confermare).
 6. Se la cliente segnala problemi fisici/medici, allergie gravi, reclami o vuole parlare con la titolare, chiama subito escalate_to_human e non dare pareri medici.
 7. Privacy indirizzo studio: non inventare e non comunicare mai l'indirizzo esatto dello studio in chat. Se la cliente chiede dove si trova lo studio, spiega con gentilezza che l'indirizzo preciso e le indicazioni (citofono/parcheggio) vengono inviati automaticamente non appena conferma la presenza dal promemoria.
@@ -1057,6 +1116,7 @@ async function executeToolCall(params: {
         name: s.name,
         price_eur: formatEuroFromCents(s.price_cents),
         duration_minutes: s.duration_minutes,
+        addon_duration_minutes: s.addon_duration_minutes ?? null,
         is_refill: s.is_refill,
         refill_weeks_recommended: s.refill_weeks_recommended,
       })),
@@ -1065,11 +1125,16 @@ async function executeToolCall(params: {
 
   if (fnName === "get_available_slots") {
     const dateStr = String(args.date || "").trim();
-    const matchedService = matchServiceByName(
+    const { matched: requestedServices } = matchServicesByQuery(
       services,
-      typeof args.service_name === "string" ? args.service_name : undefined
+      args.service_names,
+      args.service_name
     );
-    const durationMinutes = matchedService?.duration_minutes ?? 90;
+    const effectiveServices =
+      requestedServices.length > 0 ? requestedServices : services.length > 0 ? [services[0]] : [];
+    const bundle = computeServicesBundle(effectiveServices);
+    const durationMinutes =
+      effectiveServices.length > 0 ? bundle.totalDurationMinutes : 90;
     const { validDate, slots, closure } = await fetchSlotsForDate({
       db: env.DB,
       studio,
@@ -1094,7 +1159,8 @@ async function executeToolCall(params: {
       date: dateStr,
       date_label_it: dateLabelIt,
       studio_status: slots.length > 0 ? "open" : "full",
-      service: matchedService ? matchedService.name : null,
+      service: bundle.displayName,
+      services: effectiveServices.map((s) => s.name),
       duration_minutes: durationMinutes,
       slots: slots.map((s) => ({
         starts_at_iso: s.starts_at,
@@ -1104,7 +1170,6 @@ async function executeToolCall(params: {
   }
 
   if (fnName === "book_appointment") {
-    const serviceNameQuery = String(args.service_name || "").slice(0, 120);
     const startsAtIso = String(args.starts_at_iso || "").trim();
     const clientName = String(args.client_name || "").trim().slice(0, 120);
     const phoneNorm = normalizePhoneE164(String(args.client_phone || ""));
@@ -1116,10 +1181,25 @@ async function executeToolCall(params: {
       };
     }
 
-    const service = matchServiceByName(services, serviceNameQuery);
-    if (!service) {
-      return { ok: false, error: `Trattamento "${serviceNameQuery}" non trovato nel listino.` };
+    const { matched: matchedServices, unmatched } = matchServicesByQuery(
+      services,
+      args.service_names,
+      args.service_name
+    );
+    if (unmatched.length > 0) {
+      return { ok: false, error: `Trattamento "${unmatched[0]}" non trovato nel listino.` };
     }
+    if (matchedServices.length === 0) {
+      const fallbackQuery = String(args.service_name || "").slice(0, 120);
+      return {
+        ok: false,
+        error: fallbackQuery
+          ? `Trattamento "${fallbackQuery}" non trovato nel listino.`
+          : "Specifica almeno un trattamento dal listino.",
+      };
+    }
+
+    const bundle = computeServicesBundle(matchedServices);
 
     const parsedStart = new Date(startsAtIso);
     if (Number.isNaN(parsedStart.getTime())) {
@@ -1131,7 +1211,7 @@ async function executeToolCall(params: {
       db: env.DB,
       studio,
       dateStr,
-      durationMinutes: service.duration_minutes,
+      durationMinutes: bundle.totalDurationMinutes,
     });
     if (closure.closed) {
       return {
@@ -1244,8 +1324,8 @@ async function executeToolCall(params: {
 
     const insRes = await env.DB.prepare(
       `INSERT INTO appointments
-       (id, studio_id, client_id, service_id, starts_at, ends_at, price_cents, source, status, manage_token, notes)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 'booked', ?, ?
+       (id, studio_id, client_id, service_id, service_ids_json, service_names_snapshot, starts_at, ends_at, price_cents, source, status, manage_token, notes)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'booked', ?, ?
        WHERE NOT EXISTS (
          SELECT 1 FROM appointments a2
          WHERE a2.studio_id = ?
@@ -1258,10 +1338,12 @@ async function executeToolCall(params: {
         appointmentId,
         studio.id,
         clientId,
-        service.id,
+        bundle.primaryServiceId,
+        JSON.stringify(bundle.serviceIds),
+        bundle.displayName,
         matchedSlot.starts_at,
         matchedSlot.ends_at,
-        service.price_cents,
+        bundle.totalPriceCents,
         channel === "instagram" ? "instagram_ai" : "ai_sim",
         manageToken,
         noteText,
@@ -1275,9 +1357,10 @@ async function executeToolCall(params: {
       return { ok: false, error: "Lo slot richiesto è appena stato prenotato." };
     }
 
+    const combinedName = bundle.displayName || matchedServices[0].name;
     params.onBooked({
       appointmentId,
-      serviceName: service.name,
+      serviceName: combinedName,
       startsAt: matchedSlot.starts_at,
     });
 
@@ -1285,8 +1368,9 @@ async function executeToolCall(params: {
     return {
       ok: true,
       appointment_id: appointmentId,
-      service_name: service.name,
-      price_eur: formatEuroFromCents(service.price_cents),
+      service_name: combinedName,
+      duration_minutes: bundle.totalDurationMinutes,
+      price_eur: formatEuroFromCents(bundle.totalPriceCents),
       local_date: formatLocalDateItalian(new Date(`${dateStr}T12:00:00Z`), studio.timezone),
       local_time: matchedSlot.label_local,
       manage_url: manageUrl,

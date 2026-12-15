@@ -56,6 +56,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      - name: Validate D1 SQL migrations (local)
+        run: npx cf d1 migrations apply a4d30e82-1cb3-4450-a5c0-f64e316ef8f7 --local
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -63,10 +66,10 @@ jobs:
         run: npm test
 
       - name: Build Worker & PWA
-        run: npm run build
+        run: npx cf build
 
       - name: Validate Cloudflare build output (dry-run)
-        run: npx cf deploy --prebuilt --mode production --dry-run
+        run: npx cf deploy --prebuilt --no-provision --dry-run
 
       - name: Security audit (moderate/high/critical)
         run: npm audit --audit-level=moderate

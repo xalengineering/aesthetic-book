@@ -81,7 +81,7 @@ export async function runHourlyReminders(
     `SELECT a.id AS appointment_id, a.studio_id, a.starts_at,
             c.full_name AS client_name, c.phone_e164,
             s.name AS studio_name, s.timezone, s.monthly_wa_reminder_cap,
-            COALESCE(sv.name, 'Trattamento') AS service_name
+            COALESCE(a.service_names_snapshot, sv.name, 'Trattamento') AS service_name
      FROM appointments a
      JOIN clients c ON c.id = a.client_id AND c.studio_id = a.studio_id
      JOIN studios s ON s.id = a.studio_id

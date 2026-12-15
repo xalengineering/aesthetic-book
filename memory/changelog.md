@@ -4,6 +4,65 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-12-15 — Finalizzazione Fix 4 Bug Trello (`0008`), Rifinitura `DESIGN.md`, Allineamento CI/CD & Deploy Live
+
+- **Rifinitura `DESIGN.md` e test deterministici sui fix Trello:**
+  - Sostituite le emoji bandiera in [`src/shared/phone.ts`](../src/shared/phone.ts) e [`src/client/components/ui/PhoneInput.tsx`](../src/client/components/ui/PhoneInput.tsx) con codici ISO a 2 lettere (`IT`, `CH`, ecc.), eliminando rendering rotti su Windows e rispettando la regola zero-emoji di [`DESIGN.md`](../DESIGN.md).
+  - Sostituiti i caratteri `'✓'` con `<Check />` (`lucide-react`) in [`CalendarPage.tsx`](../src/client/pages/CalendarPage.tsx) e [`PublicBookingPage.tsx`](../src/client/pages/PublicBookingPage.tsx); aggiunto `hover:bg-primary-strong transition` sul pulsante *Salva* della modifica inline servizi in [`SettingsPage.tsx`](../src/client/pages/SettingsPage.tsx).
+  - Fissato `vi.useFakeTimers` (`2026-12-15T10:00:00.000Z`) in [`tests/trello-bugs.test.ts`](../tests/trello-bugs.test.ts) per mantenere deterministica la suite anche nei run schedulati futuri.
+- **Allineamento workflow, hook e Cloudflare Workers Builds:**
+  - Aggiornato [`.github/workflows/ci-security.yaml`](../.github/workflows/ci-security.yaml) con validazione reale delle migrazioni D1 (`npx cf d1 migrations apply ... --local`), `npx cf build` e `npx cf deploy --prebuilt --no-provision --dry-run`.
+  - Allineati [`.githooks/pre-push`](../.githooks/pre-push) (`--audit-level=moderate`) e lo script `"deploy"` in [`package.json`](../package.json) a `cf build` + `d1 migrations apply` + `cf deploy --prebuilt --no-provision`.
+  - Configurate esclusioni `path_excludes` su Cloudflare Workers Builds (`docs/*`, `memory/*`, `.agents/*`, `.github/*`, `design-system/*`, `visuals/*`, `fonti/*`, `*.md`) e rimossa la cartella residua `.forgejo/`.
+- **Pubblicazione e sincronizzazione:** commit, push su `origin/main`, verifica verde su GitHub CI e Cloudflare Workers Builds (migrazione remota `0008_multi_service_and_addons.sql` + deploy su `https://aesthetic-book.com`), sync mirror Codeberg e aggiornamento delle 4 schede Trello su https://trello.com/b/uuIeU8og/aesthetic-book.
+
+---
+
+## 2026-12-15 — Migrazione CI/CD & Deploy Cloudflare su GitHub Actions (Codeberg Mirror Passivo)
+
+- **Migrazione workflow da `.forgejo/workflows/` a `.github/` (commit `5bdad4908c721918268cb3dcdc43bfd4524da9be`) & passaggio a Cloudflare Workers Builds (`8ae1e8ead427cad755645a097b823d4178f36fa3`):**
+  - Portati [`.github/workflows/ci-security.yaml`](../.github/workflows/ci-security.yaml) (`typecheck`, Vitest, `vite build`, `cf deploy --prebuilt --dry-run`, `npm audit --audit-level=moderate`) e sostituito Renovate con [`.github/dependabot.yml`](../.github/dependabot.yml) (`npm` + `github-actions`, schedulazione settimanale); aggiornata l'esclusione in [`.githooks/pre-commit`](../.githooks/pre-commit).
+  - Collegato il Worker `aesthetic-book` (`1f75d261f2dd4e6f96407b79015ad6bc`) direttamente a GitHub (`xalengineering/aesthetic-book`, branch `main`) tramite **Cloudflare Workers Builds** (`npm run typecheck && npx cf build` → `npx cf d1 migrations apply a4d30e82-1cb3-4450-a5c0-f64e316ef8f7 && npx cf deploy --prebuilt --no-provision`, cache abilitata, preview disabilitate) e rimosso `.github/workflows/deploy.yaml` (`8ae1e8e`) per evitare doppi deploy.
+- **Codeberg reso mirror passivo:**
+  - Rimossi `.forgejo/workflows/ci-security.yaml`, `.forgejo/workflows/deploy.yaml`, `.forgejo/workflows/renovate.yaml` e `renovate.json`.
+  - Aggiunta la guardia `if: github.server_url == 'https://github.com'` su tutti i job in `.github/workflows/*.yaml` per impedire qualsiasi esecuzione lato Codeberg/Forgejo.
+- **Verifiche remote:**
+  - `CI & Security Audit` (`#49642873082` su `8ae1e8e`): **verde** (15s).
+  - `Backup to Codeberg` (`#49633119467` su `5bdad49`): **verde** (10s, `origin/main` ↔ `codeberg/main` allineati).
+  - **Cloudflare Workers Builds** (`36f30263-427b-4dd9-baac-3a408d8eb984` su `8ae1e8e`): **success** → live deployment `9186751d-d56f-434a-96f5-a74959e726a4` (Version ID `8d3463eb-af5e-45c3-b601-431b640893b8`, `2026-12-15T20:44:48Z`, restyling Soft Beauty live su `https://aesthetic-book.com`).
+
+---
+
+## 2026-12-15 — Fix GitHub Action `Backup to Codeberg` (`backup-codeberg.yaml`)
+
+- **Causa radice:** la deploy key `CODEBERG_SSH_KEY` (generata su Windows con `ssh-keygen -N ""`) risultava cifrata (`aes256-ctr`/`bcrypt`) con passphrase letterale `""` invece che vuota, causando il fallimento di `ssh-keygen -y` sul runner Ubuntu.
+- **Fix applicato in [`.github/workflows/backup-codeberg.yaml`](../.github/workflows/backup-codeberg.yaml):**
+  - Validazione non interattiva con `ssh-keygen -y -P ""` e rimozione automatica dell'eventuale passphrase letterale `""` (`ssh-keygen -p -P '""' -N ""`), oltre a controllo esplicito su `CODEBERG_SSH_KEY` vuoto.
+  - Hardening configurazione SSH (`BatchMode yes`, `UserKnownHostsFile ~/.ssh/known_hosts`, `chmod 600` su `known_hosts` e `config`) e `--initial-branch=main` su `git init --bare`.
+  - Aggiunto trigger `on.push` limitato a `main` e al path `.github/workflows/backup-codeberg.yaml` per auto-verificare modifiche al workflow senza impattare la schedulazione giornaliera.
+- **Verifica remota:** run GitHub Actions `#49629368529` completata con successo (9s, commit `2aa4317a075e74d7fd9fc12e951acfde84211c22`) e sync completo `origin/main` ↔ `codeberg/main` (`2e5d733..2aa4317`).
+
+---
+
+## 2026-12-15 — Risoluzione 4 Bug Trello ("Bug da correggere"): Calendario, Anagrafica Clienti, Telefono E.164 & Multi-Trattamento
+
+- **Migrazione & Moduli condivisi:**
+  - Creata [`migrations/0008_multi_service_and_addons.sql`](../migrations/0008_multi_service_and_addons.sql) con `services.addon_duration_minutes`, `appointments.service_ids_json` e `appointments.service_names_snapshot`.
+  - Creato [`src/shared/phone.ts`](../src/shared/phone.ts) (`COUNTRY_CALLING_CODES`, `normalizePhoneE164`, `isValidPhoneE164`, `splitPhoneE164`) con supporto per prefisso Paese di default `+39` (mobili e fissi) e auto-rilevamento prefissi `+` / `00`.
+  - Creato [`src/shared/services.ts`](../src/shared/services.ts) (`computeServicesBundle`, `formatDurationLabel`) per calcolare durata combinata (trattamento principale + `addon_duration_minutes ?? duration_minutes` degli altri), prezzo totale ed etichetta combinata.
+- **Backend (`src/server/`):**
+  - [`src/server/index.ts`](../src/server/index.ts): aggiunto `DELETE /api/appointments/:id` (tenant-scoped), esteso `PUT /api/appointments/:id` con modifica servizi/durata e reset `reminder_sent_at`/`reminder_wamid` su cambio orario, validazione `full_name` e `phone_e164` su `POST/PUT /api/clients` con errore `409` esplicito che indica la cliente già esistente, supporto `addon_duration_minutes` su `/api/services`, e supporto `serviceIds`/`service_ids` su `/api/public/studio/:slug/slots`, `/book` e `/api/public/manage/:token` (`/reschedule`).
+  - [`src/server/db/tenant.ts`](../src/server/db/tenant.ts), [`src/server/cron/reminders.ts`](../src/server/cron/reminders.ts) e [`src/server/ai/agent.ts`](../src/server/ai/agent.ts): supporto `service_names_snapshot` nei promemoria e parametro `service_names` multi-trattamento per Nina (`get_available_slots`, `book_appointment`).
+- **Frontend (`src/client/`):**
+  - Creato [`src/client/components/ui/PhoneInput.tsx`](../src/client/components/ui/PhoneInput.tsx) con dropdown prefisso Paese e auto-formattazione E.164, integrato in [`CalendarPage.tsx`](../src/client/pages/CalendarPage.tsx), [`ClientsPage.tsx`](../src/client/pages/ClientsPage.tsx), [`SettingsPage.tsx`](../src/client/pages/SettingsPage.tsx) e [`PublicBookingPage.tsx`](../src/client/pages/PublicBookingPage.tsx).
+  - [`CalendarPage.tsx`](../src/client/pages/CalendarPage.tsx): azioni rapide **Modifica / Sposta**, **Disdici** ed **Elimina**, più modale multi-trattamento con durata e prezzo modificabili a mano.
+  - [`ClientsPage.tsx`](../src/client/pages/ClientsPage.tsx): modifica diretta di nome, telefono e `@instagram` in scheda cliente con banner errore/successo differenziati.
+  - [`SettingsPage.tsx`](../src/client/pages/SettingsPage.tsx): campo opzionale *Se abbinato (min)* e modifica inline dei trattamenti nel listino.
+  - [`PublicBookingPage.tsx`](../src/client/pages/PublicBookingPage.tsx) e [`ManageAppointmentPage.tsx`](../src/client/pages/ManageAppointmentPage.tsx): selezione multi-trattamento e gestione slot su durata reale.
+- **Verifiche eseguite:** creata [`tests/trello-bugs.test.ts`](../tests/trello-bugs.test.ts) (6 test); eseguiti `npm run db:migrate:local` (`0008` ✅), `npm run typecheck` (0 errori), `npm test` (**64/64 test verdi su 14/14 file**) e `npm run build` (SSR + client verdi).
+
+---
+
 ## 2026-12-15 — Audit & Fix Visuali "Soft Beauty" + Creazione `DESIGN.md`
 
 - **Audit statico e fix visuali su `src/client/`:**
