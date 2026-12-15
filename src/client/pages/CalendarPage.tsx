@@ -22,10 +22,10 @@ interface Props {
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
   booked: { label: "Prenotato", cls: "bg-neutral-bg text-ink" },
   reminder_sent: { label: "Promemoria inviato", cls: "bg-warning-bg text-warning" },
-  confirmed: { label: "Confermato ✅", cls: "bg-success-bg text-success" },
+  confirmed: { label: "Confermato", cls: "bg-success-bg text-success" },
   completed: { label: "Completato", cls: "bg-info-bg text-info" },
   cancelled_early: { label: "Disdetto in tempo", cls: "bg-neutral-bg text-muted line-through" },
-  no_show: { label: "Buca ❌", cls: "bg-danger-bg text-danger" },
+  no_show: { label: "Buca", cls: "bg-danger-bg text-danger" },
   rescheduled: { label: "Spostato", cls: "bg-blush text-primary-strong" },
 };
 
@@ -228,7 +228,7 @@ export default function CalendarPage({ studio }: Props) {
       <div className="flex items-center justify-between bg-card rounded-card border border-line px-3 py-2.5">
         <button
           onClick={() => shiftDate(-1)}
-          className="min-h-11 min-w-11 p-1.5 rounded-button hover:bg-neutral-bg text-muted"
+          className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:bg-neutral-bg"
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -236,14 +236,14 @@ export default function CalendarPage({ studio }: Props) {
           <p className="text-sm font-semibold capitalize text-ink">{rangeLabel}</p>
           <button
             onClick={() => setAnchorDate(new Date())}
-            className="min-h-11 min-w-11 text-[11px] text-primary font-medium"
+            className="inline-flex items-center justify-center px-2 py-1 text-[11px] font-medium text-primary hover:underline"
           >
             Torna a oggi
           </button>
         </div>
         <button
           onClick={() => shiftDate(1)}
-          className="min-h-11 min-w-11 p-1.5 rounded-button hover:bg-neutral-bg text-muted"
+          className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:bg-neutral-bg"
         >
           <ChevronRight className="w-5 h-5" />
         </button>
@@ -310,7 +310,7 @@ export default function CalendarPage({ studio }: Props) {
                   {appt.status !== "confirmed" && appt.status !== "completed" && (
                     <button
                       onClick={() => handleStatusChange(appt.id, "confirmed")}
-                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-success-bg text-success hover:bg-success-bg"
+                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-success-bg text-success hover:brightness-95 transition"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Conferma
@@ -319,7 +319,7 @@ export default function CalendarPage({ studio }: Props) {
                   {appt.status !== "completed" && (
                     <button
                       onClick={() => handleStatusChange(appt.id, "completed")}
-                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-info-bg text-info hover:bg-info-bg"
+                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-info-bg text-info hover:brightness-95 transition"
                     >
                       Completa (+{formatEuro(appt.price_cents)})
                     </button>
@@ -327,7 +327,7 @@ export default function CalendarPage({ studio }: Props) {
                   {appt.status !== "no_show" && appt.status !== "completed" && (
                     <button
                       onClick={() => handleStatusChange(appt.id, "no_show")}
-                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-danger-bg text-danger hover:bg-danger-bg"
+                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-danger-bg text-danger hover:brightness-95 transition"
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       Segna Buca
@@ -345,7 +345,7 @@ export default function CalendarPage({ studio }: Props) {
                         href={waUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-input text-xs font-semibold bg-success text-white hover:bg-success"
+                        className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-semibold bg-whatsapp text-white hover:opacity-90 transition"
                         title="Apri WhatsApp con messaggio e link di conferma già pronti"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
@@ -355,7 +355,7 @@ export default function CalendarPage({ studio }: Props) {
                   })()}
                   <button
                     onClick={() => copyManageLink(appt)}
-                    className="min-h-11 ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium text-muted bg-neutral-bg hover:bg-line"
+                    className="min-h-11 ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium text-ink bg-neutral-bg hover:bg-line transition"
                     title="Link per la cliente (conferma o sposta senza app)"
                   >
                     {copiedId === appt.id ? (

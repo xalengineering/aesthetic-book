@@ -542,7 +542,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                             closures: (rules.closures ?? []).filter((_, i) => i !== idx),
                           })
                         }
-                        className="min-h-11 min-w-11 text-primary hover:text-primary-strong font-bold"
+                        className="inline-flex size-6 -mr-1 items-center justify-center rounded-full text-primary hover:bg-nude/60 hover:text-primary-strong font-bold"
                       >
                         ×
                       </button>
@@ -563,7 +563,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                           closed_dates: (rules.closed_dates ?? []).filter((x) => x !== d),
                         })
                       }
-                      className="min-h-11 min-w-11 text-primary hover:text-primary-strong font-bold"
+                      className="inline-flex size-6 -mr-1 items-center justify-center rounded-full text-primary hover:bg-nude/60 hover:text-primary-strong font-bold"
                     >
                       ×
                     </button>
@@ -660,7 +660,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
             <button
               type="button"
               onClick={handleSeedExampleServices}
-              className="min-h-11 shrink-0 px-3 py-2 rounded-button border border-nude bg-blush text-primary text-xs font-semibold hover:bg-blush"
+              className="min-h-11 shrink-0 px-3 py-2 rounded-button border border-nude bg-blush text-primary text-xs font-semibold hover:bg-nude/60 transition"
             >
               Carica servizi di esempio
             </button>
@@ -678,7 +678,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
                 </div>
                 <button
                   onClick={() => handleDeleteService(s.id)}
-                  className="min-h-11 min-w-11 text-muted hover:text-danger p-1"
+                  className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:bg-danger-bg hover:text-danger"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -777,7 +777,7 @@ export default function SettingsPage({ studio, onStudioUpdated, onAccountDeleted
             <button
               type="submit"
               disabled={deletingAccount || !deletePassword}
-              className="min-h-11 px-4 py-2 rounded-button border border-danger/30 bg-danger-bg text-danger hover:bg-danger-bg text-xs font-semibold disabled:opacity-60"
+              className="min-h-11 px-4 py-2 rounded-button border border-danger/30 bg-danger-bg text-danger hover:brightness-95 transition text-xs font-semibold disabled:opacity-60"
             >
               {deletingAccount ? "Eliminazione..." : "Elimina account definitivamente"}
             </button>

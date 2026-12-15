@@ -339,7 +339,7 @@ export default function AdminPage() {
             <button
               type="submit"
               disabled={loggingIn || !configured}
-              className="min-h-11 min-w-11 w-full py-3 rounded-button bg-ink hover:bg-ink text-white font-semibold text-sm transition disabled:opacity-60"
+              className="min-h-11 min-w-11 w-full py-3 rounded-button bg-primary hover:bg-primary-strong text-white font-semibold text-sm transition disabled:opacity-60"
             >
               {loggingIn ? "Verifica in corso..." : "Accedi alla console piattaforma"}
             </button>
@@ -476,7 +476,7 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={() => copyInviteLink(latestGeneratedCode)}
-              className="min-h-11 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-button bg-success hover:bg-success text-white text-xs font-semibold shrink-0 transition"
+              className="min-h-11 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-button bg-success hover:opacity-90 text-white text-xs font-semibold shrink-0 transition"
             >
               {copiedKey === latestGeneratedCode ? (
                 <>

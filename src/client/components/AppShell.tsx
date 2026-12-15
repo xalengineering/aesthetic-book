@@ -45,7 +45,7 @@ export function AppShell({
             className="size-9 shrink-0 rounded-button object-contain min-[701px]:size-11"
           />
           <div className="min-w-0">
-            <p className="truncate font-display text-xl font-semibold leading-tight min-[701px]:text-[23px]">
+            <p className="truncate font-display text-xl font-semibold leading-tight text-primary-strong min-[701px]:text-[23px]">
               Aesthetic-Book
             </p>
             <p className="truncate text-[8px] tracking-[1px] text-muted min-[701px]:text-[10px]">

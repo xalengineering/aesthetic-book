@@ -4,6 +4,19 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-12-15 — Audit & Fix Visuali "Soft Beauty" + Creazione `DESIGN.md`
+
+- **Audit statico e fix visuali su `src/client/`:**
+  - Rimozione di tutte le emoji dai badge/testi UI in [`CalendarPage.tsx`](../src/client/pages/CalendarPage.tsx), [`FinancePage.tsx`](../src/client/pages/FinancePage.tsx), [`ClientsPage.tsx`](../src/client/pages/ClientsPage.tsx) e [`ManageAppointmentPage.tsx`](../src/client/pages/ManageAppointmentPage.tsx) (ora zero emoji nei `.tsx`).
+  - Risolti tutti i no-op hover (`bg-X ... hover:bg-X`) su pulsanti e link in [`CalendarPage.tsx`](../src/client/pages/CalendarPage.tsx), [`ClientsPage.tsx`](../src/client/pages/ClientsPage.tsx), [`InboxPage.tsx`](../src/client/pages/InboxPage.tsx), [`SettingsPage.tsx`](../src/client/pages/SettingsPage.tsx), [`ManageAppointmentPage.tsx`](../src/client/pages/ManageAppointmentPage.tsx) e [`AdminPage.tsx`](../src/client/pages/AdminPage.tsx).
+  - Migliorati contrasto e coerenza visiva: wordmark [`AppShell.tsx`](../src/client/components/AppShell.tsx) in `text-primary-strong` (`#6B2D3E`), bottone *"Link cliente"* in `text-ink`, CTA *"Invia WhatsApp"* in `bg-whatsapp` (`#287A59`) `min-h-11 rounded-button`, barra progresso WhatsApp in [`FinancePage.tsx`](../src/client/pages/FinancePage.tsx) coerente con hero (`bg-nude` su `bg-white/25`) e header impilabile su mobile (`flex-col sm:flex-row`).
+  - Corretti centrature `44×44` (`grid place-items-center`) su bottoni solo-icona e allineamento compatto per *"Torna a oggi"*, link inline nell'inbox e `×` nei pill chiusure di [`SettingsPage.tsx`](../src/client/pages/SettingsPage.tsx).
+- **Creazione [`DESIGN.md`](../DESIGN.md):** sintetizzato il design system semantico *"Soft Beauty"* (atmosfera, ruoli cromatici con hex esatti, gerarchia tipografica, componenti, principi di layout e guardrail accessibilità) secondo la skill `design-md`.
+- **Verifiche post-fix:** `npm run typecheck` (`tsc --noEmit`, 0 errori), `npx vitest run` (**58/58 test verdi su 13/13 file**), `npm run build` (`vite build` SSR + client completata) e ispezione visiva di `logo-mark.webp` e `logo-full.webp`.
+- Aggiornati [`memory/status.md`](./status.md) e [`memory/changelog.md`](./changelog.md).
+
+---
+
 ## 2026-12-08 — Restyling "Soft Beauty": Fase 0 (asset & token) completata
 - Creato `PLAN_VISUALS.md` e design system `design-system/aesthetic-book/` (MASTER.md, tokens.css/json) con la skill `ui-ux-pro-max` (Python 3.12 installato).
 - Fase 0: token Tailwind v4 (`@theme`) in `src/client/index.css`, font self-hosted (`@fontsource-variable/inter` + `playfair-display`), logo ottimizzati in `public/brand/` (mark, full, icone PWA 192/512), `manifest.json`/`index.html`/`sw.js` aggiornati (theme `#92576A`), rimosso `public/icon.svg`. `tsc` e `vite build` verdi. - Fase 1: creati i componenti condivisi in `src/client/components/ui/` (`Button`, `Card`, `TextField/SelectField/TextAreaField`, `Tag`, `Tabs/SegmentedControl`, `EmptyState`, `Metric/Progress`, `PageHeader`, `cx`, barrel `index.ts`); non ancora usati dalle pagine. `tsc` e build verdi. Fasi 2–4 (shell, pagine) da fare.

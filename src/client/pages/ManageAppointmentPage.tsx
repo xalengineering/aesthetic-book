@@ -75,7 +75,7 @@ export default function ManageAppointmentPage() {
   async function handleConfirm() {
     setActionError(null);
     await apiFetch(`/api/public/manage/${token}/confirm`, { method: "POST" });
-    setMessage("Grazie! Appuntamento confermato ✅");
+    setMessage("Grazie! Appuntamento confermato.");
     await loadAppt();
   }
 
@@ -202,7 +202,7 @@ export default function ManageAppointmentPage() {
             {appt.status !== "confirmed" && (
               <button
                 onClick={handleConfirm}
-                className="min-h-11 min-w-11 w-full py-3 rounded-button bg-success hover:bg-success text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+                className="min-h-11 min-w-11 w-full py-3 rounded-button bg-success hover:opacity-90 transition text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 Confermo la mia presenza

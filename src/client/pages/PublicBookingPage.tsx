@@ -115,7 +115,7 @@ export default function PublicBookingPage() {
           </p>
           <Link
             to={`/m/${bookedToken}`}
-            className="inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-card bg-primary hover:bg-primary-strong text-white text-sm font-semibold transition"
+            className="min-h-11 inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-button bg-primary hover:bg-primary-strong text-white text-sm font-semibold transition"
           >
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             Conferma ora o gestisci appuntamento

@@ -274,7 +274,7 @@ export default function ClientsPage({ studio }: Props) {
                     <button
                       type="button"
                       onClick={() => handleToggleBlock(client, false)}
-                      className="min-h-11 px-2.5 py-1.5 rounded-button border border-success/30 bg-success-bg text-success hover:bg-success-bg text-xs font-semibold"
+                      className="min-h-11 px-2.5 py-1.5 rounded-button border border-success/30 bg-success-bg text-success hover:brightness-95 transition text-xs font-semibold"
                     >
                       Sblocca prenotazioni
                     </button>
@@ -292,7 +292,7 @@ export default function ClientsPage({ studio }: Props) {
                       <button
                         type="button"
                         onClick={() => handleToggleBlock(client, true)}
-                        className="min-h-11 px-2.5 py-1.5 rounded-button border border-warning/30 bg-warning-bg text-warning hover:bg-warning-bg text-xs font-semibold"
+                        className="min-h-11 px-2.5 py-1.5 rounded-button border border-warning/30 bg-warning-bg text-warning hover:brightness-95 transition text-xs font-semibold"
                       >
                         Blocca prenotazioni
                       </button>
@@ -482,9 +482,9 @@ export default function ClientsPage({ studio }: Props) {
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-ink">Foto Prima / Dopo (Private)</h3>
             <label
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-card text-xs font-semibold cursor-pointer ${
+              className={`min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-button text-xs font-semibold cursor-pointer transition ${
                 photoConsent
-                  ? "bg-blush text-primary border border-nude"
+                  ? "bg-blush text-primary border border-nude hover:bg-nude/60"
                   : "bg-neutral-bg text-muted cursor-not-allowed"
               }`}
             >
@@ -511,7 +511,7 @@ export default function ClientsPage({ studio }: Props) {
                   <img src={p.url} alt={p.label} className="w-full h-32 object-cover" />
                   <button
                     onClick={() => handleDeletePhoto(p.id)}
-                    className="min-h-11 min-w-11 absolute top-1.5 right-1.5 p-1.5 rounded-full bg-black/60 text-white"
+                    className="grid min-h-11 min-w-11 place-items-center absolute top-1.5 right-1.5 rounded-full bg-black/60 text-white transition hover:bg-black/75"
                     title="Elimina foto"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -597,7 +597,7 @@ export default function ClientsPage({ studio }: Props) {
               type="button"
               disabled={deletingId === client.id}
               onClick={() => handleDeleteClient(client)}
-              className="min-h-11 inline-flex items-center gap-1.5 px-3 py-2 rounded-button border border-danger/30 bg-danger-bg text-danger hover:bg-danger-bg text-xs font-semibold disabled:opacity-50"
+              className="min-h-11 inline-flex items-center gap-1.5 px-3 py-2 rounded-button border border-danger/30 bg-danger-bg text-danger hover:brightness-95 transition text-xs font-semibold disabled:opacity-50"
             >
               <Trash2 className="w-3.5 h-3.5" />
               {deletingId === client.id ? "Eliminazione..." : "Elimina cliente e foto (Art. 17)"}
@@ -698,13 +698,13 @@ export default function ClientsPage({ studio }: Props) {
             <button
               type="button"
               onClick={() => setSelectedId(c.id)}
-              className="min-h-11 min-w-11 flex-1 min-w-0 text-left"
+              className="min-h-11 flex-1 min-w-0 text-left"
             >
               <p className="font-bold text-sm text-ink">{c.full_name}</p>
               <p className="text-xs text-muted">
                 {c.phone_e164 || "Senza telefono"}
                 {(c.has_allergies || c.allergies) && (
-                  <span className="text-danger font-medium"> · ⚠️ Allergie (vedi scheda)</span>
+                  <span className="text-danger font-medium"> · Allergie (vedi scheda)</span>
                 )}
               </p>
               {c.recommended_refill_date && (
@@ -731,7 +731,7 @@ export default function ClientsPage({ studio }: Props) {
                 type="button"
                 disabled={deletingId === c.id}
                 onClick={() => handleDeleteClient(c)}
-                className="min-h-11 min-w-11 p-2 rounded-button text-muted hover:text-danger hover:bg-danger-bg disabled:opacity-50"
+                className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:text-danger hover:bg-danger-bg disabled:opacity-50"
                 title={`Elimina ${c.full_name}`}
               >
                 <Trash2 className="w-4 h-4" />

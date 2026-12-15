@@ -1,7 +1,7 @@
 # Stato del Progetto — Aesthetic-Book
 
-**Fase corrente:** `Pilota Sassuolo — Milestone 0, 1 e 2 LIVE + Compliance GDPR v2.0 + Cybersecurity Hardening Wave 1 & Wave 2 DEPLOYATO su https://aesthetic-book.com`  
-**Ultimo aggiornamento:** `2026-12-07`  
+**Fase corrente:** `Pilota Sassuolo — Milestone 0, 1 e 2 LIVE + Compliance GDPR v2.0 + Cybersecurity Hardening Wave 1 & Wave 2 DEPLOYATO su https://aesthetic-book.com + Restyling "Soft Beauty" & DESIGN.md completati in locale`  
+**Ultimo aggiornamento:** `2026-12-15`  
 **URL Live (Dominio dedicato `aesthetic-book.com`):** `https://aesthetic-book.com` (`workersDev: false` configurato localmente per il prossimo deploy)  
 **In attesa di (*Waiting on*):**
 1. Ri-login one-shot della sorella su `https://aesthetic-book.com` (per il passaggio a sessioni `SHA-256` / `__Host-ab_session`) e verifica accesso admin (`/admin`) con il nuovo `PLATFORM_ADMIN_SECRET`.
@@ -23,6 +23,7 @@
   - Aggiunta suite `tests/security-wave2.test.ts` (7 test) → **58/58 test Vitest verdi (13/13 file)**, `tsc --noEmit` 0 errori, `vite build` verde, `npm audit --audit-level=moderate` 0 vulnerabilità.
   - **Deploy & Migrazione Remota (2026-12-06):** applicate migrazioni D1 remote (`0007_wave2_security_hardening.sql`), ruotati segreti su Cloudflare (`CRON_SECRET`, `PLATFORM_ADMIN_SECRET`) e deployato Worker + PWA su `https://aesthetic-book.com` (Version ID `1fe72b72-be76-46f3-928f-12b1b2585a90`, verificati `/api/health` 200 e header CSP/HSTS/nosniff/DENY).
 - **Setup Meta Business & e-SIM WhatsApp Centrale (2026-12-07):** inizializzato da Chiara e Gino il Meta Business Portfolio (`business_id: 1405483724788231`) e attivata l'e-SIM dedicata "vergine" per WhatsApp Cloud API (`DEC-010`) sul numero **`+393534369059`** (promemoria ricarica minima €5 ogni 11 mesi, prima scadenza ~`2027-11-07`).
+- **Restyling "Soft Beauty", Audit Visuale & `DESIGN.md` (2026-12-08 .. 2026-12-15):** completato in locale il restyling di tutte le pagine (`AuthPage`, `PublicBookingPage`, `ManageAppointmentPage`, `CalendarPage`, `ClientsPage`, `FinancePage`, `InboxPage`, `SettingsPage`, `AdminPage`, `PrivacyPolicyPage`), `AppShell` e UI primitives (`src/client/components/ui/`), con font self-hosted (`Inter Variable` + `Playfair Display Variable`), asset brand ottimizzati (`public/brand/`), audit e fix di contrasto/hover/centratura icone/emoji e creazione della guida semantica [`DESIGN.md`](../DESIGN.md). Verifiche verdi: `tsc --noEmit` (0 errori), `58/58` test Vitest (`13/13` file), `vite build` verde (da deployare quando confermato).
 
 ---
 
@@ -35,6 +36,7 @@
 
 ## Mappa Rapida del Repository
 - [`AGENTS.md`](../AGENTS.md) — Regole di lettura e aggiornamento memoria.
+- [`DESIGN.md`](../DESIGN.md) — Sistema di design semantico "Soft Beauty" per future schermate e modifiche UI.
 - [`.agents/startup-context.md`](../.agents/startup-context.md) — Stato fattuale sintetico del progetto.
 - [`cloudflare.config.ts`](../cloudflare.config.ts) — Configurazione Worker, D1, R2, Static Assets, Custom Domains e Cron Trigger.
 - [`docs/01-analisi-idea-e-mercato.md`](../docs/01-analisi-idea-e-mercato.md) — Analisi strategica e di mercato.

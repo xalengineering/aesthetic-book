@@ -53,7 +53,7 @@ export default function FinancePage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <PageHeader eyebrow="Aesthetic-Book · Pilota" title="Entrate, Uscite e KPI" description="Riepilogo personale non fiscale (per la fiscalità resta il tuo commercialista)." />
         <input
           type="month"
@@ -87,7 +87,7 @@ export default function FinancePage() {
               </div>
               <div>
                 <p className="text-2xl font-bold">{metrics.confirmed_count}</p>
-                <p className="text-[11px] text-blush">Conferme WA ✅</p>
+                <p className="text-[11px] text-blush">Conferme WA</p>
               </div>
             </div>
             {/* Cap Promemoria WhatsApp */}
@@ -101,9 +101,9 @@ export default function FinancePage() {
                   {metrics.wa_utility_sent} / {metrics.monthly_wa_reminder_cap}
                 </span>
               </div>
-              <div className="w-full h-2 bg-card/20 rounded-full overflow-hidden">
+              <div className="w-full h-2 bg-white/25 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-success rounded-full"
+                  className="h-full bg-nude rounded-full"
                   style={{
                     width: `${Math.min(
                       100,
@@ -234,7 +234,7 @@ export default function FinancePage() {
               </span>
               <button
                 onClick={() => handleDelete(e.id)}
-                className="min-h-11 min-w-11 text-muted hover:text-danger"
+                className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:bg-danger-bg hover:text-danger"
               >
                 <Trash2 className="w-4 h-4" />
               </button>

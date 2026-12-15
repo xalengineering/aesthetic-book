@@ -309,7 +309,7 @@ export default function InboxPage({ studio }: Props) {
                 type="button"
                 disabled={simLoading}
                 onClick={() => sendSimulatedMessage(prompt)}
-                className="min-h-11 rounded-full border border-nude bg-blush px-3 py-1.5 text-xs font-medium text-primary hover:bg-blush disabled:opacity-50"
+                className="min-h-11 rounded-full border border-nude bg-blush px-3 py-1.5 text-xs font-medium text-primary hover:bg-nude/60 transition disabled:opacity-50"
               >
                 {prompt}
               </button>
@@ -395,7 +395,7 @@ export default function InboxPage({ studio }: Props) {
             <button
               type="submit"
               disabled={simLoading || !simInput.trim()}
-              className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary disabled:opacity-50"
+              className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-strong transition disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
               {simLoading ? "..." : "Invia"}
@@ -418,7 +418,7 @@ export default function InboxPage({ studio }: Props) {
                         type="button"
                         disabled={clearingSim}
                         onClick={handleClearSimulator}
-                        className="min-h-11 rounded-button bg-danger px-2 py-1 text-[11px] font-semibold text-white hover:bg-danger disabled:opacity-50"
+                        className="min-h-11 rounded-button bg-danger px-2 py-1 text-[11px] font-semibold text-white hover:opacity-90 transition disabled:opacity-50"
                       >
                         {clearingSim ? "..." : "Conferma"}
                       </button>
@@ -458,11 +458,11 @@ export default function InboxPage({ studio }: Props) {
                 <MessageCircle className="mx-auto h-7 w-7 text-muted" />
                 <p className="text-xs text-muted">
                   Nessuna chat ancora. Usa il tab{" "}
-                  <button
-                    type="button"
-                    onClick={() => setTab("simulator")}
-                    className="min-h-11 min-w-11 font-semibold text-primary underline"
-                  >
+                    <button
+                      type="button"
+                      onClick={() => setTab("simulator")}
+                      className="font-semibold text-primary underline hover:text-primary-strong"
+                    >
                     Prova {studio.assistant_name}
                   </button>{" "}
                   per testare subito!
@@ -549,8 +549,8 @@ export default function InboxPage({ studio }: Props) {
                       onClick={handleToggleAi}
                       className={`min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button px-3 py-1.5 text-xs font-semibold transition ${
                         selectedConv.ai_paused === 1
-                          ? "bg-success text-white hover:bg-success"
-                          : "border border-warning/30 bg-warning-bg text-warning hover:bg-warning-bg"
+                          ? "bg-success text-white hover:opacity-90"
+                          : "border border-warning/30 bg-warning-bg text-warning hover:brightness-95"
                       }`}
                     >
                       {selectedConv.ai_paused === 1 ? (
@@ -571,7 +571,7 @@ export default function InboxPage({ studio }: Props) {
                           type="button"
                           disabled={deletingId === selectedConv.id}
                           onClick={() => handleDeleteConversation(selectedConv.id)}
-                          className="min-h-11 shrink-0 inline-flex items-center gap-1 rounded-button bg-danger px-3 py-1.5 text-xs font-semibold text-white hover:bg-danger disabled:opacity-50"
+                          className="min-h-11 shrink-0 inline-flex items-center gap-1 rounded-button bg-danger px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition disabled:opacity-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           {deletingId === selectedConv.id ? "Elimino..." : "Conferma elimina"}
@@ -588,7 +588,7 @@ export default function InboxPage({ studio }: Props) {
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(selectedConv.id)}
-                        className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button border border-danger/30 bg-danger-bg px-3 py-1.5 text-xs font-semibold text-danger hover:bg-danger-bg transition"
+                        className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button border border-danger/30 bg-danger-bg px-3 py-1.5 text-xs font-semibold text-danger hover:brightness-95 transition"
                         title="Elimina questa conversazione"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -665,7 +665,7 @@ export default function InboxPage({ studio }: Props) {
                       !replyText.trim() ||
                       (selectedConv.channel === "instagram" && !within24h)
                     }
-                    className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button bg-ink px-4 py-2 text-sm font-semibold text-white hover:bg-ink disabled:opacity-50"
+                    className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button bg-ink px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition disabled:opacity-50"
                   >
                     <Send className="h-4 w-4" />
                     Invia
