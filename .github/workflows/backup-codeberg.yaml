@@ -3,6 +3,11 @@ name: Backup to Codeberg
 # Backup giornaliero GitHub -> Codeberg (sola scrittura verso Codeberg).
 # Nota: GitHub disattiva i workflow schedulati dopo 60 giorni senza attivita' nel repo.
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/backup-codeberg.yaml"
   schedule:
     - cron: "0 2 * * *" # 02:00 UTC = 03:00 CET (04:00 CEST in estate)
   workflow_dispatch:
@@ -29,18 +34,34 @@ jobs:
           CODEBERG_SSH_KEY: ${{ secrets.CODEBERG_SSH_KEY }}
         run: |
           set -euo pipefail
+          if [ -z "${CODEBERG_SSH_KEY:-}" ]; then
+            echo "::error::CODEBERG_SSH_KEY non e' configurato o e' vuoto"
+            exit 1
+          fi
           install -m 700 -d ~/.ssh
           # tr -d '\r': tollera chiavi incollate con fine riga Windows (CRLF)
           printf '%s\n' "$CODEBERG_SSH_KEY" | tr -d '\r' > ~/.ssh/codeberg_backup
           chmod 600 ~/.ssh/codeberg_backup
-          ssh-keygen -y -f ~/.ssh/codeberg_backup > /dev/null || { echo "::error::CODEBERG_SSH_KEY non e' una chiave privata valida"; exit 1; }
+          if ! ssh-keygen -y -P "" -f ~/.ssh/codeberg_backup > /dev/null 2>&1; then
+            # Gestisce chiavi generate su Windows con `ssh-keygen -N ""` dove le due
+            # virgolette letterali '""' finiscono cifrate come passphrase della chiave.
+            if ! ssh-keygen -p -P '""' -N "" -f ~/.ssh/codeberg_backup > /dev/null 2>&1; then
+              echo "::error::CODEBERG_SSH_KEY non e' una chiave privata valida o richiede una passphrase"
+              exit 1
+            fi
+            ssh-keygen -y -P "" -f ~/.ssh/codeberg_backup > /dev/null
+          fi
           printf '%s\n' "$CODEBERG_HOST_KEY" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
           cat > ~/.ssh/config <<'EOF'
           Host codeberg.org
             IdentityFile ~/.ssh/codeberg_backup
             IdentitiesOnly yes
             StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            BatchMode yes
           EOF
+          chmod 600 ~/.ssh/config
 
       - name: Clone GitHub repo (branches and tags only)
         env:
@@ -48,7 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git init --bare repo.git
+          git init --bare --initial-branch=main repo.git
           cd repo.git
           git -c "http.extraheader=Authorization: Basic ${auth}" \
             fetch --prune "https://github.com/${GITHUB_REPOSITORY}.git" \
