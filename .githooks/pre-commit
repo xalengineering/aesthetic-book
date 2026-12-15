@@ -12,7 +12,7 @@ if [ -n "$blocked_files" ]; then
 fi
 
 # 2. Scan staged added lines for high-entropy token / private key patterns
-added_lines="$(git diff --cached -U0 -- . ':!.githooks/pre-commit' ':!.forgejo/workflows/ci-security.yaml' ':!tests/' ':!.agents/skills/' ':!visuals/' | grep -E '^\+' | grep -Ev '^\+\+\+ (b/|/dev/null)' || true)"
+added_lines="$(git diff --cached -U0 -- . ':!.githooks/pre-commit' ':!.github/workflows/ci-security.yaml' ':!tests/' ':!.agents/skills/' ':!visuals/' | grep -E '^\+' | grep -Ev '^\+\+\+ (b/|/dev/null)' || true)"
 if [ -n "$added_lines" ]; then
   secret_hits="$(printf '%s\n' "$added_lines" | grep -E '(AIza[0-9A-Za-z_-]{35}|EAA[0-9A-Za-z]{20,}|-----BEGIN (RSA|EC|OPENSSH|PRIVATE) KEY-----)' || true)"
   if [ -n "$secret_hits" ]; then

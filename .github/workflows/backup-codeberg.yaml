@@ -1,6 +1,6 @@
 name: Backup to Codeberg
 
-# Backup giornaliero GitHub -> Codeberg (sola scrittura verso Codeberg).
+# Backup giornaliero GitHub -> Codeberg (mirror passivo di sola lettura lato Codeberg).
 # Nota: GitHub disattiva i workflow schedulati dopo 60 giorni senza attivita' nel repo.
 on:
   push:
@@ -21,6 +21,7 @@ concurrency:
 
 jobs:
   backup:
+    if: github.server_url == 'https://github.com'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
