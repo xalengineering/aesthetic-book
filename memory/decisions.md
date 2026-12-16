@@ -17,7 +17,7 @@
 | `DEC-008` | 2026-11-25 | Piano unico lancio a €15,90/mese (con cap 80–100 promemoria WA Utility, no tier €9,90) | `DECISA` | Pricing / Margini |
 | `DEC-009` | 2026-11-25 | Stack 100% Cloudflare (Workers + Hono + React/Vite PWA + D1/Drizzle + R2 + Cron + AI Gateway) | `DECISA` | Architettura / Costi |
 | `DEC-010` | 2026-11-25 | Numero WhatsApp centrale Aesthetic-Book (Opz. A) + Doppio alert WhatsApp & Web Push PWA | `DECISA` | Messaging / UX |
-| `DEC-011` | 2026-11-25 | Custom Domain dedicato pre-lancio pubblico (elimina blocchi ISP su `*.workers.dev` + verifica Meta) | `PROPOSTA` | Infra / Trust / Meta |
+| `DEC-011` | 2026-11-25 | Custom Domain dedicato pre-lancio pubblico (elimina blocchi ISP su `*.workers.dev` + verifica Meta) | `DECISA` | Infra / Trust / Meta |
 
 ---
 
@@ -79,6 +79,6 @@
 - **Asset attivati (2026-12-07):** e-SIM dedicata "vergine" attiva sul numero **`+393534369059`** (ricarica minima €5 ogni 11 mesi per evitare disattivazione operatore, prossima entro ~`2027-11-07`); Meta Business Portfolio inizializzato da Chiara e Gino (`business_id: 1405483724788231`).
 
 ### DEC-011 — Custom Domain dedicato pre-lancio pubblico (elimina blocchi ISP su `*.workers.dev`)
-- **Stato:** `PROPOSTA` *(aggiunta il 2026-11-25 dopo test da telefono vs ISP fisso)*
+- **Stato:** `DECISA` *(implementata con `aesthetic-book.com`, `workersDev: false` e dominio verificato su Meta Business Suite il 2026-12-16)*
 - **Contesto:** L'URL `https://aesthetic-book.aesthetic-book.workers.dev` funziona correttamente da rete mobile, ma su alcuni ISP/filtri fissi italiani `*.workers.dev` subisce errori TLS/HSTS in Chrome. Inoltre Meta richiede un dominio reale per Business Verification e fiducia delle clienti sui link `/b/:slug` e `/m/:token`.
 - **Scelta proposta:** Registrare un dominio dedicato (~€8–10/anno) sull'account Cloudflare `cloudflare.carded208@passinbox.com`, collegarlo in `cloudflare.config.ts` (`domains: [...]`), aggiornare `APP_BASE_URL` e usarlo per Universal SSL ed Email Routing.

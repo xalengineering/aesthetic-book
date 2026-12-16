@@ -4,6 +4,18 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-12-16 — Meta Business Verification Approvata, Dominio Verificato & Creazione App `aesthetic_messaggi`
+
+- **Verifica aziendale & asset Meta Portfolio (`1405483724788231`):**
+  - Ottenuta la **Meta Business Verification** su `Aesthetic-Book` (`business_verification_passes: true`, `overall_status: compliant`, 0 violazioni).
+  - Verificato il dominio `aesthetic-book.com` (promossa `DEC-011` a `DECISA` in [`memory/decisions.md`](./decisions.md)) e collegato il profilo Instagram `Lashesmakerkia_sassuolo` al Business Portfolio (senza Pagina Facebook al momento).
+- **Creazione e ispezione Meta App `aesthetic_messaggi` (`1858340451862424`):**
+  - Configurati i 2 casi d'uso: `WHATSAPP_BUSINESS_MESSAGING` e `INSTAGRAM_BUSINESS` (stato attuale: `dev_mode`, `open_violation_count: 0`, `contact_email_verified: false`, 0 webhook sottoscritti); completate `privacy_policy_url`, `base_domains` e `app_icon_url`.
+  - Collegata la e-SIM `+393534369059` su WhatsApp Business Cloud API (`WA_PHONE_NUMBER_ID: 1415722298300563`), preparati i template, generati i token, caricati i segreti WhatsApp su Cloudflare, attivato/verificato il webhook `whatsapp_business_account` (`messages`, `enabled: true`; live `GET` `403`, `POST` unsigned `401`, `devtools_webhook_test` accodato) e **verificato il primo invio WhatsApp reale dal vivo in produzione** (template `alert_titolare_escalation_it` consegnato al numero della sorella su disdetta di test da `/m/:token`). Aggiornata `contact_email` dell'app a `dev@aesthetic-book.com` via Cloudflare Email Routing. Restano verifica Live di `promemoria_appuntamento_it` + click Quick Reply, blocco Instagram (`IG_*`, `/api/webhooks/instagram`, App Review) e `GEMINI_API_KEY`.
+- Aggiornati [`memory/status.md`](./status.md), [`memory/decisions.md`](./decisions.md), [`.agents/startup-context.md`](../.agents/startup-context.md) e [`memory/changelog.md`](./changelog.md).
+
+---
+
 ## 2026-12-15 — Finalizzazione Fix 4 Bug Trello (`0008`), Rifinitura `DESIGN.md`, Allineamento CI/CD & Deploy Live
 
 - **Rifinitura `DESIGN.md` e test deterministici sui fix Trello:**
