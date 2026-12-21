@@ -14,6 +14,9 @@ export default defineConfig({
     triggers: [triggers.scheduled({ schedule: "0 * * * *" })],
     observability: {
       enabled: true,
+      traces: {
+        enabled: true,
+      },
     },
     env: {
       DB: bindings.d1({

@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "deploy": "npm run typecheck && npx cf build && npx cf d1 migrations apply a4d30e82-1cb3-4450-a5c0-f64e316ef8f7 --profile aesthetic-book && npx cf deploy --prebuilt --no-provision --profile aesthetic-book",
+    "deploy": "npm run typecheck && npx cf build && npx cf d1 migrations apply a4d30e82-1cb3-4450-a5c0-f64e316ef8f7 --profile aesthetic-book && npx cf deploy --prebuilt --no-provision --force --profile aesthetic-book",
     "db:migrate:local": "npx cf d1 migrations apply a4d30e82-1cb3-4450-a5c0-f64e316ef8f7 --local",
     "db:migrate:remote": "npx cf d1 migrations apply a4d30e82-1cb3-4450-a5c0-f64e316ef8f7 --profile aesthetic-book",
     "prepare": "node -e \"const fs=require('fs'),cp=require('child_process');if(fs.existsSync('.git')){try{cp.execSync('git config core.hooksPath .githooks',{stdio:'ignore'})}catch{}}\""

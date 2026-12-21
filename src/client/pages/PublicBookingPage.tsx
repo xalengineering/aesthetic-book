@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router";
-import { Check, CheckCircle2, Clock } from "lucide-react";
+import { Calendar, Check, CheckCircle2, Clock } from "lucide-react";
 import { apiFetch, formatEuro } from "../lib/api";
 import type { ServiceItem } from "../../shared/types";
 import { computeServicesBundle, formatDurationLabel } from "../../shared/services";
@@ -122,27 +122,37 @@ export default function PublicBookingPage() {
     return (
       <div className="min-h-screen bg-blush flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-card rounded-[20px] border border-nude p-6 text-center space-y-4 shadow-xs">
-          <Clock className="w-12 h-12 text-warning mx-auto" />
-          <span className="inline-block rounded-full bg-warning-bg px-3 py-1 text-[11px] font-semibold text-warning uppercase tracking-wide">
-            In attesa di conferma
+          <CheckCircle2 className="w-12 h-12 text-success mx-auto" />
+          <span className="inline-block rounded-full bg-success-bg px-3 py-1 text-[11px] font-semibold text-success uppercase tracking-wide">
+            Prenotazione registrata
           </span>
-          <h1 className="font-display text-xl font-semibold text-ink">Prenotazione registrata!</h1>
+          <h1 className="font-display text-xl font-semibold text-ink">Posto riservato!</h1>
           <p className="text-sm text-muted">
-            Abbiamo riservato il tuo posto da <strong>{studio.name}</strong> per{" "}
+            Abbiamo riservato il tuo appuntamento da <strong>{studio.name}</strong> per{" "}
             <strong>{bundle.displayName}</strong> il <strong>{dateStr}</strong> alle{" "}
             <strong>{selectedSlot.label_local}</strong>.
           </p>
           <p className="text-xs text-muted leading-relaxed">
-            Per <strong>confermare la tua presenza</strong> e visualizzare l'indirizzo esatto
-            dello studio, clicca sul pulsante qui sotto oppure usa il link che riceverai su
-            WhatsApp prima dell'appuntamento.
+            {bookedWithWa ? (
+              <>
+                Circa 24 ore prima dell'appuntamento riceverai un{" "}
+                <strong>promemoria automatico su WhatsApp</strong> per confermare la tua presenza
+                con un tap e ricevere l'indirizzo esatto dello studio.
+              </>
+            ) : (
+              <>
+                Conserva il link qui sotto: potrai usarlo nelle{" "}
+                <strong>36 ore precedenti l'appuntamento</strong> per confermare la presenza e
+                visualizzare l'indirizzo dello studio (oppure per attivare il promemoria WhatsApp).
+              </>
+            )}
           </p>
           <Link
             to={`/m/${bookedToken}`}
-            className="min-h-11 inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-button bg-primary hover:bg-primary-strong text-white text-sm font-semibold transition"
+            className="min-h-11 inline-flex items-center justify-center gap-2 w-full py-3 px-4 rounded-button bg-blush border border-nude hover:bg-nude/50 text-primary text-sm font-semibold transition"
           >
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            Conferma ora o gestisci appuntamento
+            <Calendar className="w-4 h-4 shrink-0" />
+            Gestisci, sposta o disdici appuntamento
           </Link>
         </div>
       </div>

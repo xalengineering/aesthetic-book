@@ -3,6 +3,16 @@ import { Link, useParams } from "react-router";
 import { CheckCircle2, Calendar, XCircle, MapPin, Lock } from "lucide-react";
 import { apiFetch, formatDateTimeIt } from "../lib/api";
 
+const STATUS_LABELS: Record<string, string> = {
+  booked: "Prenotato",
+  reminder_sent: "Promemoria inviato — in attesa di conferma",
+  confirmed: "Confermato",
+  cancelled_early: "Disdetto",
+  completed: "Completato",
+  no_show: "Non presentato",
+  rescheduled: "Spostato",
+};
+
 interface ManagedAppointment {
   id: string;
   studio_name: string;
@@ -14,6 +24,8 @@ interface ManagedAppointment {
   max_advance_days?: number;
   cancel_notice_hours?: number;
   can_cancel_online?: boolean;
+  can_confirm_online?: boolean;
+  confirm_window_hours?: number;
   client_name: string;
   service_id: string | null;
   service_ids?: string[];
@@ -83,9 +95,13 @@ export default function ManageAppointmentPage() {
 
   async function handleConfirm() {
     setActionError(null);
-    await apiFetch(`/api/public/manage/${token}/confirm`, { method: "POST" });
-    setMessage("Grazie! Appuntamento confermato.");
-    await loadAppt();
+    try {
+      await apiFetch(`/api/public/manage/${token}/confirm`, { method: "POST" });
+      setMessage("Grazie! Appuntamento confermato.");
+      await loadAppt();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Impossibile confermare ora");
+    }
   }
 
   async function handleReschedule(startsAt: string) {
@@ -153,7 +169,7 @@ export default function ManageAppointmentPage() {
             {appt.service_name} · <strong>{formatDateTimeIt(appt.starts_at)}</strong>
           </p>
           <p className="text-xs text-muted mt-1">
-            Stato attuale: <strong className="uppercase">{appt.status}</strong>
+            Stato attuale: <strong>{STATUS_LABELS[appt.status] || appt.status}</strong>
           </p>
         </div>
 
@@ -196,19 +212,24 @@ export default function ManageAppointmentPage() {
         {appt.status !== "confirmed" &&
           appt.status !== "cancelled_early" &&
           appt.status !== "completed" &&
-          appt.has_studio_address && (
+          (appt.has_studio_address || appt.can_confirm_online === false) && (
             <div className="rounded-card border border-line bg-canvas p-3 flex items-start gap-2 text-xs text-muted">
               <Lock className="w-4 h-4 text-muted shrink-0 mt-0.5" />
               <span>
-                L'indirizzo esatto dello studio e le indicazioni compariranno qui subito dopo aver
-                confermato la tua presenza.
+                {appt.can_confirm_online === false
+                  ? `La conferma di presenza${
+                      appt.has_studio_address ? " (con sblocco dell'indirizzo dello studio)" : ""
+                    } si attiva ${
+                      appt.confirm_window_hours ?? 36
+                    } ore prima dell'appuntamento e tramite il promemoria WhatsApp.`
+                  : "L'indirizzo esatto dello studio e le indicazioni compariranno qui subito dopo aver confermato la tua presenza."}
               </span>
             </div>
           )}
 
         {appt.status !== "cancelled_early" && appt.status !== "completed" && (
           <div className="space-y-2.5 pt-2">
-            {appt.status !== "confirmed" && (
+            {appt.status !== "confirmed" && appt.can_confirm_online !== false && (
               <button
                 onClick={handleConfirm}
                 className="min-h-11 min-w-11 w-full py-3 rounded-button bg-success hover:opacity-90 transition text-white text-sm font-semibold inline-flex items-center justify-center gap-2"

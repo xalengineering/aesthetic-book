@@ -1,14 +1,15 @@
 # Stato del Progetto — Aesthetic-Book
 
-**Fase corrente:** `Pilota Sassuolo — Milestone 0, 1 e 2 LIVE + Compliance GDPR v2.0 + Cybersecurity Wave 1 & 2 + Restyling "Soft Beauty" + Fix 4 Bug Trello (Migrazione 0008) DEPLOYATI su https://aesthetic-book.com`  
-**Ultimo aggiornamento:** `2026-12-16`  
+**Fase corrente:** `Pilota Sassuolo — Milestone 0, 1 e 2 LIVE + Compliance GDPR v2.0 + Cybersecurity Wave 1 & 2 + Restyling "Soft Beauty" + Fix 4 Bug Trello (0008) + Audit & Fix Cron Promemoria WhatsApp DEPLOYATI su https://aesthetic-book.com`  
+**Ultimo aggiornamento:** `2026-12-21`  
 **URL Live (Dominio dedicato `aesthetic-book.com`):** `https://aesthetic-book.com` (`workersDev: false` attivo, auto-deploy da GitHub `main` tramite Cloudflare Workers Builds con migrazioni D1 automatiche)  
 **In attesa di (*Waiting on*):**
 1. Ri-login one-shot della sorella su `https://aesthetic-book.com` (per il passaggio a sessioni `SHA-256` / `__Host-ab_session`) e verifica accesso admin (`/admin`) con il nuovo `PLATFORM_ADMIN_SECRET`.
 2. Completamento ultimi dettagli studio pilota `Lashesmakerkia_sassuolo` (`owner_alert_whatsapp`, `Ultimo orario prenotabile = 18:00`, attivazione **Notifiche Push PWA** da *Studio*, test live di **Nina** nel tab **Inbox → Prova Nina**).
 3. Completamento configurazione Meta App **`aesthetic_messaggi` (`1858340451862424`)** nel Portfolio verificato **`Aesthetic-Book` (`1405483724788231`)**:
    - **Fatto il 2026-12-16:** `privacy_policy_url`, `data_deletion_url`, `base_domains` (`aesthetic-book.com`), `app_icon_url`, `contact_email` impostata su `dev@aesthetic-book.com` (via Cloudflare Email Routing), collegamento e-SIM `+393534369059` (`WA_PHONE_NUMBER_ID: 1415722298300563`), caricamento segreti WhatsApp su Cloudflare (`GET` `403`, `POST` unsigned `401`), attivazione webhook WhatsApp (`topic: whatsapp_business_account`, `fields: ["messages"]`, `enabled: true`) + ping di test Meta, e **primo invio WhatsApp reale riuscito in produzione** (`alert_titolare_escalation_it` consegnato sul telefono della sorella su disdetta di test da `/m/:token`).
-   - **Da completare:** test live del secondo template `promemoria_appuntamento_it` + click Quick Reply (automatico sul test del `21/12` o via test diretto), eventuale `terms_of_service_url` + conferma `contact_email_verified`, configurazione/webhook Instagram (`/api/webhooks/instagram` + segreti `IG_*` + `GEMINI_API_KEY`), inserimento `Instagram Business Account ID` su `/settings` e App Review Instagram (`can_submit: true`).
+   - **Fatto il 2026-12-21 (Audit & Fix Promemoria WhatsApp + Workers Builds `--force`):** individuata su D1 e risolta la causa del mancato invio di `promemoria_appuntamento_it` sulle prenotazioni da `/b/:slug` (conferma immediata post-booking su `/m/:token` portava `status = 'confirmed'` escludendo l'appuntamento da `WHERE status = 'booked'`). Esteso il cron a `status IN ('booked', 'confirmed')` con finestra `5h..30h` e log JSON strutturati, abilitato il salvataggio di `wa_reminder_consent_at` su `existingClient` (`wa_reminder_opt_out = 0`), introdotta finestra di conferma di `36h` su `/m/:token` + nuova UX post-booking su `/b/:slug`, abilitati `observability.traces` e riparato Cloudflare Workers Builds aggiungendo `--force` al comando di deploy (**67/67 test verdi su 15/15 file**).
+   - **Da completare:** verifica ricezione live di `promemoria_appuntamento_it` al tick orario delle `12:00` (`11:00Z`) sull'appuntamento di test `ff676690` delle `18:00` + click Quick Reply, conferma `contact_email_verified` (`dev@aesthetic-book.com`) e passaggio App Meta in **Live Mode**, configurazione/webhook Instagram (`/api/webhooks/instagram` + segreti `IG_*`), inserimento `Instagram Business Account ID` su `/settings` e App Review Instagram.
 
 ---
 
@@ -40,9 +41,9 @@
 ---
 
 ## Prossime 3 Azioni Immediate
-1. **Far rifare il login alla sorella su `https://aesthetic-book.com` e verificare `/admin`:** testare il nuovo `PLATFORM_ADMIN_SECRET` e verificare `/inbox` → "Prova Nina".
-2. **Completare setup studio pilota in app:** verificare `Ultimo orario prenotabile = 18:00`, impostare `owner_alert_whatsapp`, attivare **Notifiche Push PWA** e inserire l'`Instagram Business Account ID`.
-3. **Completare setup Meta App `aesthetic_messaggi` (`1858340451862424`) & segreti Cloudflare:** verificare `contact_email` e compilare `privacy_policy_url` (`https://aesthetic-book.com/privacy`) + `base_domains`, collegare `+393534369059` (WhatsApp Business Tools MCP / API Setup + OTP), creare i 2 template `UTILITY`, generare System User Token permanente, sottoscrivere i webhook (`whatsapp` e `instagram`) e caricare i segreti reali su Cloudflare (`WA_*`, `IG_*`, `GEMINI_API_KEY`).
+1. **Verificare alle `12:00` (`11:00 UTC`) la consegna live di `promemoria_appuntamento_it` e il click Quick Reply:** controllare l'arrivo del messaggio WhatsApp su `+393701026332` per l'appuntamento `ff676690` delle `18:00` e il passaggio `reminder_sent` → `confirmed` via webhook.
+2. **Confermare `dev@aesthetic-book.com` su Meta e portare `aesthetic_messaggi` (`1858340451862424`) in Live Mode:** necessario affinché Meta consegni i webhook Quick Reply WhatsApp anche per clienti finali senza ruolo sull'app.
+3. **Completare setup Instagram & studio pilota:** far rifare il login alla sorella su `https://aesthetic-book.com`, attivare **Notifiche Push PWA**, configurare i segreti `IG_*` + webhook `/api/webhooks/instagram`, inserire l'`Instagram Business Account ID` e inviare l'App Review Instagram.
 
 ---
 

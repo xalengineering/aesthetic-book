@@ -165,6 +165,7 @@ function getRegistrationMode(env: AppBindings): "invite_only" | "open" {
 }
 
 const MANAGE_TOKEN_EXPIRY_MS = 3 * 86_400_000;
+const CONFIRM_WINDOW_HOURS = 36;
 
 function isManageTokenExpired(
   endsAtOrStartsAt: string | null | undefined,
@@ -2204,11 +2205,18 @@ app.post("/api/public/studio/:slug/book", async (c) => {
   const retentionExpiry = computeClientRetentionExpiry();
   let clientId: string;
   const existingClient = await c.env.DB.prepare(
-    "SELECT id, no_show_count, COALESCE(booking_blocked, 0) AS booking_blocked FROM clients WHERE studio_id = ? AND phone_e164 = ?"
+    "SELECT id, no_show_count, COALESCE(booking_blocked, 0) AS booking_blocked, wa_reminder_consent_at, COALESCE(wa_reminder_opt_out, 0) AS wa_reminder_opt_out FROM clients WHERE studio_id = ? AND phone_e164 = ?"
   )
     .bind(studio.id, phoneE164)
-    .first<{ id: string; no_show_count: number | null; booking_blocked: number }>();
+    .first<{
+      id: string;
+      no_show_count: number | null;
+      booking_blocked: number;
+      wa_reminder_consent_at?: string | null;
+      wa_reminder_opt_out?: number;
+    }>();
 
+  let grantedConsentForExistingClient = false;
   if (existingClient) {
     const maxNoShows = studio.booking_rules.max_no_shows_before_block ?? 3;
     const isBlocked =
@@ -2224,13 +2232,33 @@ app.post("/api/public/studio/:slug/book", async (c) => {
       );
     }
     clientId = existingClient.id;
-    await c.env.DB.prepare(
-      `UPDATE clients
-       SET retention_expires_at = ?
-       WHERE id = ? AND studio_id = ?`
-    )
-      .bind(retentionExpiry, clientId, studio.id)
-      .run();
+    // Record WhatsApp opt-in for pre-existing (e.g. manually created) clients who have NOT opted out,
+    // while preserving RISK-03 protection (never clear wa_reminder_opt_out=1 from an unauthenticated form).
+    grantedConsentForExistingClient =
+      waOptIn &&
+      existingClient.wa_reminder_opt_out === 0 &&
+      !existingClient.wa_reminder_consent_at;
+    if (grantedConsentForExistingClient) {
+      await c.env.DB.prepare(
+        `UPDATE clients
+         SET retention_expires_at = ?,
+             wa_reminder_consent_at = CASE
+               WHEN COALESCE(wa_reminder_opt_out, 0) = 0 AND wa_reminder_consent_at IS NULL THEN ?
+               ELSE wa_reminder_consent_at
+             END
+         WHERE id = ? AND studio_id = ?`
+      )
+        .bind(retentionExpiry, nowIso, clientId, studio.id)
+        .run();
+    } else {
+      await c.env.DB.prepare(
+        `UPDATE clients
+         SET retention_expires_at = ?
+         WHERE id = ? AND studio_id = ?`
+      )
+        .bind(retentionExpiry, clientId, studio.id)
+        .run();
+    }
   } else {
     clientId = crypto.randomUUID();
     await c.env.DB.prepare(
@@ -2263,7 +2291,7 @@ app.post("/api/public/studio/:slug/book", async (c) => {
     userAgent: ua,
     createdAt: nowIso,
   });
-  if (!existingClient) {
+  if (!existingClient || grantedConsentForExistingClient) {
     await recordConsentEvent(c.env.DB, {
       studioId: studio.id,
       subjectType: "client",
@@ -2349,7 +2377,7 @@ app.use("/api/public/manage/*", async (c, next) => {
 
 app.get("/api/public/manage/:token", async (c) => {
   const row = await c.env.DB.prepare(
-    `SELECT a.id, a.service_id, a.service_ids_json, a.service_names_snapshot, a.starts_at, a.ends_at, a.status,
+    `SELECT a.id, a.service_id, a.service_ids_json, a.service_names_snapshot, a.starts_at, a.ends_at, a.status, a.reminder_sent_at,
             c.full_name AS client_name, COALESCE(c.wa_reminder_opt_out, 0) AS wa_reminder_opt_out,
             s.name AS studio_name, s.slug AS studio_slug,
             s.booking_rules_json,
@@ -2402,6 +2430,11 @@ app.get("/api/public/manage/:token", async (c) => {
   const cancelNoticeHours = Number(parsedRules.cancel_notice_hours ?? 24);
   const hoursUntilStart = (new Date(String(row.starts_at)).getTime() - Date.now()) / 3600_000;
   const canCancelOnline = cancelNoticeHours <= 0 || hoursUntilStart >= cancelNoticeHours;
+  const canConfirmOnline =
+    (row.status === "booked" || row.status === "reminder_sent") &&
+    (row.status === "reminder_sent" ||
+      Boolean(row.reminder_sent_at) ||
+      hoursUntilStart <= CONFIRM_WINDOW_HOURS);
   return c.json({
     appointment: {
       id: String(row.id),
@@ -2416,6 +2449,8 @@ app.get("/api/public/manage/:token", async (c) => {
       max_advance_days: Number(parsedRules.max_advance_days ?? 30),
       cancel_notice_hours: cancelNoticeHours,
       can_cancel_online: canCancelOnline,
+      can_confirm_online: canConfirmOnline,
+      confirm_window_hours: CONFIRM_WINDOW_HOURS,
       client_name: String(row.client_name),
       service_id: (row.service_id as string | null) ?? null,
       service_ids: parsedServiceIds,
@@ -2473,7 +2508,7 @@ app.post("/api/public/manage/:token/reminders", async (c) => {
 app.post("/api/public/manage/:token/confirm", async (c) => {
   const token = c.req.param("token");
   const appt = await c.env.DB.prepare(
-    `SELECT a.id, a.studio_id, a.status, a.starts_at, a.ends_at
+    `SELECT a.id, a.studio_id, a.status, a.starts_at, a.ends_at, a.reminder_sent_at
      FROM appointments a
      WHERE a.manage_token = ?`
   )
@@ -2484,11 +2519,26 @@ app.post("/api/public/manage/:token/confirm", async (c) => {
       status: string;
       starts_at: string;
       ends_at: string;
+      reminder_sent_at?: string | null;
     }>();
 
   if (!appt) return c.json({ error: "Appuntamento non trovato" }, 404);
   if (isManageTokenExpired(appt.ends_at || appt.starts_at)) {
     return c.json({ error: MANAGE_TOKEN_EXPIRED_MSG }, 410);
+  }
+
+  const hoursUntilStart = (new Date(appt.starts_at).getTime() - Date.now()) / 3600_000;
+  const withinConfirmWindow =
+    appt.status === "reminder_sent" ||
+    Boolean(appt.reminder_sent_at) ||
+    hoursUntilStart <= CONFIRM_WINDOW_HOURS;
+  if (!withinConfirmWindow) {
+    return c.json(
+      {
+        error: `Potrai confermare la tua presenza e visualizzare l'indirizzo nelle ${CONFIRM_WINDOW_HOURS} ore precedenti l'appuntamento o direttamente dal promemoria WhatsApp.`,
+      },
+      400
+    );
   }
 
   const res = await c.env.DB.prepare(
@@ -3674,9 +3724,23 @@ export { app };
 
 export default {
   fetch: app.fetch,
-  async scheduled(_controller: ScheduledController, env: AppBindings, ctx: ExecutionContext) {
+  async scheduled(controller: ScheduledController, env: AppBindings, ctx: ExecutionContext) {
     ctx.waitUntil(
-      Promise.all([runHourlyReminders(env), runGdprRetentionCleanup(env)])
+      (async () => {
+        const [reminders, retention] = await Promise.all([
+          runHourlyReminders(env),
+          runGdprRetentionCleanup(env),
+        ]);
+        console.log(
+          JSON.stringify({
+            event: "cron_completed",
+            cron: controller.cron,
+            scheduledTime: new Date(controller.scheduledTime).toISOString(),
+            reminders,
+            retention,
+          })
+        );
+      })()
     );
   },
 } satisfies ExportedHandler<AppBindings>;

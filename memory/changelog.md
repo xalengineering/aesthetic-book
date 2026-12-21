@@ -4,6 +4,20 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-12-21 — Audit & Fix Promemoria WhatsApp (`/b/:slug` → `/m/:token`), Finestra Conferma 36h & Ripristino Cloudflare Workers Builds
+
+- **Diagnosi forense su D1 & Telemetria Cloudflare:**
+  - Accertato che il Cron Trigger `0 * * * *` girava regolarmente ogni ora (`outcome: ok`, 0 errori) con tutti i 13 segreti `WA_*`/`GEMINI_API_KEY` configurati, ma la schermata post-prenotazione di [`PublicBookingPage.tsx`](../src/client/pages/PublicBookingPage.tsx) (*"In attesa di conferma"* → *"Conferma ora o gestisci appuntamento"*) spingeva il 100% dei clienti a cliccare *"Confermo la mia presenza"* su `/m/:token` pochi secondi dopo la prenotazione (`confirmed_at` 3,4s dopo `created_at` sull'appuntamento `ff676690-0f14-4511-bd5e-1d241c659359`), portando `status` a `'confirmed'` ed escludendo l'appuntamento dalla query `WHERE a.status = 'booked'` di `runHourlyReminders()`.
+  - Rilevati inoltre: mancato salvataggio di `wa_reminder_consent_at` per clienti già esistenti in anagrafica (`wa_reminder_opt_out = 0`, es. inserite manualmente) che prenotano da `/b/:slug`; finestra cron rigida `26h..30h`; assenza di log di riepilogo in `scheduled()`; fallimento dei deploy automatici su **Cloudflare Workers Builds** dopo la modifica segreti da Dashboard del `16/12` (conflitto remoto senza `--force`).
+- **Fix applicati e verificati:**
+  - [`src/server/cron/reminders.ts`](../src/server/cron/reminders.ts): inclusi gli appuntamenti `a.status IN ('booked', 'confirmed')` con `a.reminder_sent_at IS NULL` e ampliata la finestra a `5h..30h` (`REMINDER_MIN_HOURS_AHEAD = 5`, `REMINDER_MAX_HOURS_AHEAD = 30`) per garantire la copertura di qualsiasi appuntamento `>= 6h` sul tick orario `0 * * * *`.
+  - [`src/server/index.ts`](../src/server/index.ts): salvataggio condizionale di `wa_reminder_consent_at` + `recordConsentEvent` su `existingClient` con `wa_reminder_opt_out = 0` (preservando la protezione `RISK-03` su `wa_reminder_opt_out = 1`), introduzione della finestra `CONFIRM_WINDOW_HOURS = 36` su `GET /api/public/manage/:token` (`can_confirm_online`) e `POST /api/public/manage/:token/confirm`, e logging JSON strutturato (`cron_completed`) in `scheduled()`.
+  - [`src/client/pages/PublicBookingPage.tsx`](../src/client/pages/PublicBookingPage.tsx) e [`src/client/pages/ManageAppointmentPage.tsx`](../src/client/pages/ManageAppointmentPage.tsx): nuova schermata *"Prenotazione registrata / Posto riservato!"* conforme a [`DESIGN.md`](../DESIGN.md) e abilitazione del bottone *"Confermo la mia presenza"* (con sblocco indirizzo studio) solo entro 36h dall'appuntamento o dopo l'invio del reminder.
+  - [`cloudflare.config.ts`](../cloudflare.config.ts) & [`package.json`](../package.json) & **Cloudflare Workers Builds**: abilitato `observability.traces.enabled = true` e aggiunto `--force` a `cf deploy --prebuilt --no-provision` sia nello script `deploy` sia nella configurazione remota di Workers Builds (`1f75d261f2dd4e6f96407b79015ad6bc`).
+  - Aggiunta suite [`tests/whatsapp-reminders-audit.test.ts`](../tests/whatsapp-reminders-audit.test.ts) → **67/67 test Vitest verdi su 15/15 file**, `tsc --noEmit` 0 errori, `cf build` verde, `npm audit --audit-level=moderate` 0 vulnerabilità.
+
+---
+
 ## 2026-12-16 — Meta Business Verification Approvata, Dominio Verificato & Creazione App `aesthetic_messaggi`
 
 - **Verifica aziendale & asset Meta Portfolio (`1405483724788231`):**

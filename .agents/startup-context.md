@@ -1,6 +1,6 @@
 # Startup Context — Aesthetic-Book
 
-> **Ultimo aggiornamento:** 2026-11-23 *(aggiornato con i dati reali dell'email della sorella — `LC-001`)* · `2026-12-07`: Meta Business Portfolio + e-SIM WA · `2026-12-15`: Restyling Soft Beauty, Fix 4 Bug Trello (`0008`), CI GitHub Actions + Workers Builds · `2026-12-16`: Meta Business Verification approvata, dominio verificato, App `aesthetic_messaggi` (`1858340451862424`)  
+> **Ultimo aggiornamento:** 2026-11-23 *(aggiornato con i dati reali dell'email della sorella — `LC-001`)* · `2026-12-07`: Meta Business Portfolio + e-SIM WA · `2026-12-15`: Restyling Soft Beauty, Fix 4 Bug Trello (`0008`), CI GitHub Actions + Workers Builds · `2026-12-16`: Meta Business Verification approvata, dominio verificato, App `aesthetic_messaggi` (`1858340451862424`) · `2026-12-21`: Audit & Fix Cron Promemoria WhatsApp (`5h..30h`, `booked/confirmed`, finestra conferma `36h`) + fix Workers Builds `--force`  
 > **Nota:** Documento fattuale di riferimento letto da tutte le skill e sessioni di lavoro. I campi ancora da verificare dopo le interviste alle colleghe sono marcati come `TBD`.
 
 ## Company
