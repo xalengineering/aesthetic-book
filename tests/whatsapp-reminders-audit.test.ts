@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { app } from "../src/server/index";
 import {
+  isWithinReminderSendHours,
   REMINDER_MAX_HOURS_AHEAD,
   REMINDER_MIN_HOURS_AHEAD,
   runHourlyReminders,
@@ -248,6 +249,7 @@ describe("WhatsApp Reminders Audit & Public Booking Confirmation Window", () => 
       sent: 2,
       skippedCap: 0,
       skippedNoPhone: 0,
+      skippedQuietHours: 0,
       failed: 0,
     });
     expect(appointments.get("appt-preconfirmed")?.status).toBe("reminder_sent");
@@ -571,5 +573,130 @@ describe("WhatsApp Reminders Audit & Public Booking Confirmation Window", () => 
       appointment: { studio_address: string | null };
     };
     expect(confirmedJson.appointment.studio_address).toBe("Via Segreta 1, Sassuolo");
+  });
+
+  it("isWithinReminderSendHours rispetta la finestra 09:00–20:00 (CET/CEST) e fa fallback su Europe/Rome", () => {
+    // Inverno CET (UTC+1)
+    expect(isWithinReminderSendHours(new Date("2026-12-21T02:00:00.000Z"), "Europe/Rome")).toBe(false); // 03:00 CET
+    expect(isWithinReminderSendHours(new Date("2026-12-21T07:59:00.000Z"), "Europe/Rome")).toBe(false); // 08:59 CET
+    expect(isWithinReminderSendHours(new Date("2026-12-21T08:00:00.000Z"), "Europe/Rome")).toBe(true); // 09:00 CET
+    expect(isWithinReminderSendHours(new Date("2026-12-21T18:59:00.000Z"), "Europe/Rome")).toBe(true); // 19:59 CET
+    expect(isWithinReminderSendHours(new Date("2026-12-21T19:00:00.000Z"), "Europe/Rome")).toBe(false); // 20:00 CET
+
+    // Estate CEST (UTC+2)
+    expect(isWithinReminderSendHours(new Date("2026-07-15T06:59:00.000Z"), "Europe/Rome")).toBe(false); // 08:59 CEST
+    expect(isWithinReminderSendHours(new Date("2026-07-15T07:00:00.000Z"), "Europe/Rome")).toBe(true); // 09:00 CEST
+    expect(isWithinReminderSendHours(new Date("2026-07-15T18:00:00.000Z"), "Europe/Rome")).toBe(false); // 20:00 CEST
+
+    // Timezone invalido -> fallback silenzioso a Europe/Rome
+    expect(isWithinReminderSendHours(new Date("2026-12-21T08:00:00.000Z"), "Invalid/Timezone")).toBe(true);
+    expect(isWithinReminderSendHours(new Date("2026-12-21T02:00:00.000Z"), "Invalid/Timezone")).toBe(false);
+  });
+
+  it("runHourlyReminders rimanda l'invio durante le quiet hours senza consumare quota e lo invia alle 09:00 locali", async () => {
+    const appt = {
+      id: "appt-morning",
+      studio_id: "studio-1",
+      starts_at: "2026-12-22T08:00:00.000Z", // 09:00 CET
+      status: "booked",
+      reminder_sent_at: null as string | null,
+      reminder_wamid: null as string | null,
+    };
+    let quotaTouched = false;
+
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({ messages: [{ id: "wamid.morning.1" }] }),
+        { status: 200 }
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const db = {
+      prepare(sql: string) {
+        return {
+          bind(...args: unknown[]) {
+            return {
+              async all<T = Record<string, unknown>>() {
+                if (sql.includes("FROM appointments a") && sql.includes("a.reminder_sent_at IS NULL")) {
+                  const winStart = String(args[0]);
+                  const winEnd = String(args[1]);
+                  if (
+                    appt.reminder_sent_at === null &&
+                    appt.starts_at >= winStart &&
+                    appt.starts_at <= winEnd
+                  ) {
+                    return {
+                      results: [
+                        {
+                          appointment_id: appt.id,
+                          studio_id: appt.studio_id,
+                          starts_at: appt.starts_at,
+                          client_name: "Elena Rossi",
+                          phone_e164: "+393331234567",
+                          studio_name: "Lashesmakerkia_sassuolo",
+                          timezone: "Europe/Rome",
+                          monthly_wa_reminder_cap: 100,
+                          service_name: "Extension ciglia naturali",
+                        },
+                      ] as unknown as T[],
+                    };
+                  }
+                }
+                return { results: [] as T[] };
+              },
+              async run() {
+                if (sql.includes("usage_ledger")) {
+                  quotaTouched = true;
+                }
+                if (sql.includes("UPDATE appointments SET status = 'reminder_sent'")) {
+                  appt.status = "reminder_sent";
+                  appt.reminder_sent_at = String(args[0]);
+                  appt.reminder_wamid = args[1] ? String(args[1]) : null;
+                }
+                return { meta: { changes: 1 } };
+              },
+            };
+          },
+        };
+      },
+    } as unknown as D1Database;
+
+    const env: AppBindings = {
+      DB: db,
+      WA_ACCESS_TOKEN: "wa-live-token",
+      WA_PHONE_NUMBER_ID: "1415722298300563",
+      WA_REMINDER_TEMPLATE_NAME: "promemoria_appuntamento_it",
+    };
+
+    // 1. Tick delle 03:00 CET (30h prima): saltato per quiet hours, nessuna chiamata Meta o uso quota
+    const nightSummary = await runHourlyReminders(env, new Date("2026-12-21T02:00:00.000Z"));
+    expect(nightSummary).toEqual({
+      scanned: 1,
+      sent: 0,
+      skippedCap: 0,
+      skippedNoPhone: 0,
+      skippedQuietHours: 1,
+      failed: 0,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(quotaTouched).toBe(false);
+    expect(appt.status).toBe("booked");
+    expect(appt.reminder_sent_at).toBeNull();
+
+    // 2. Tick delle 09:00 CET (24h prima): inviato normalmente
+    const morningSummary = await runHourlyReminders(env, new Date("2026-12-21T08:00:00.000Z"));
+    expect(morningSummary).toEqual({
+      scanned: 1,
+      sent: 1,
+      skippedCap: 0,
+      skippedNoPhone: 0,
+      skippedQuietHours: 0,
+      failed: 0,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(quotaTouched).toBe(true);
+    expect(appt.status).toBe("reminder_sent");
+    expect(appt.reminder_wamid).toBe("wamid.morning.1");
   });
 });

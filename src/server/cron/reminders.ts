@@ -7,6 +7,7 @@ export interface ReminderRunSummary {
   sent: number;
   skippedCap: number;
   skippedNoPhone: number;
+  skippedQuietHours: number;
   failed: number;
 }
 
@@ -68,11 +69,47 @@ export async function refundWhatsAppUtilityQuota(
 // 5h lower bound ensures any appointment >= 6h ahead is caught by at least one hourly cron tick (0 * * * * + jitter)
 export const REMINDER_MIN_HOURS_AHEAD = 5;
 export const REMINDER_MAX_HOURS_AHEAD = 30;
+export const REMINDER_SEND_START_HOUR = 9;
+export const REMINDER_SEND_END_HOUR = 20;
+
+const DEFAULT_REMINDER_TIMEZONE = "Europe/Rome";
+
+/**
+ * Returns the 0..23 local hour for `date` in `timeZone`, falling back to Europe/Rome
+ * if `timeZone` is empty or invalid.
+ */
+export function getLocalHour(date: Date, timeZone: string): number {
+  const tz = (timeZone || "").trim() || DEFAULT_REMINDER_TIMEZONE;
+  try {
+    const formatted = new Intl.DateTimeFormat("en-GB", {
+      timeZone: tz,
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).format(date);
+    return Number(formatted) % 24;
+  } catch {
+    const formatted = new Intl.DateTimeFormat("en-GB", {
+      timeZone: DEFAULT_REMINDER_TIMEZONE,
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).format(date);
+    return Number(formatted) % 24;
+  }
+}
+
+/**
+ * Returns true when `date` falls inside the studio's daytime send window (09:00–19:59 local time).
+ */
+export function isWithinReminderSendHours(date: Date, timeZone: string): boolean {
+  const hour = getLocalHour(date, timeZone);
+  return hour >= REMINDER_SEND_START_HOUR && hour < REMINDER_SEND_END_HOUR;
+}
 
 /**
  * Hourly anti-no-show job: finds active appointments ('booked' or pre-'confirmed')
- * starting in 5h..30h that have not received a reminder yet, enforces the monthly
- * studio cap, and dispatches WhatsApp UTILITY templates.
+ * starting in 5h..30h that have not received a reminder yet, enforces quiet hours
+ * (09:00–20:00 studio local time) and the monthly studio cap, and dispatches
+ * WhatsApp UTILITY templates.
  */
 export async function runHourlyReminders(
   env: AppBindings,
@@ -118,12 +155,19 @@ export async function runHourlyReminders(
     sent: 0,
     skippedCap: 0,
     skippedNoPhone: 0,
+    skippedQuietHours: 0,
     failed: 0,
   };
 
   for (const row of results) {
     if (!row.phone_e164) {
       summary.skippedNoPhone++;
+      continue;
+    }
+
+    const studioTz = row.timezone || DEFAULT_REMINDER_TIMEZONE;
+    if (!isWithinReminderSendHours(now, studioTz)) {
+      summary.skippedQuietHours++;
       continue;
     }
 
