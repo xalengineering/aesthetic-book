@@ -13,3 +13,4 @@ dist/
 secrets/
 *.log
 .DS_Store
+.agents/rules/cloudflare-account.md
