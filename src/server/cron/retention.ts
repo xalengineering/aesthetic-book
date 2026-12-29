@@ -7,6 +7,7 @@ export interface RetentionCleanupSummary {
   oldMessagesDeleted: number;
   expiredClientsErased: number;
   r2PhotosDeleted: number;
+  expiredWaitlistLeadsDeleted: number;
 }
 
 /**
@@ -14,6 +15,7 @@ export interface RetentionCleanupSummary {
  * - Expired auth sessions
  * - AI simulator (`web_sim`) conversations older than 30 days
  * - Chat messages older than 365 days & orphaned old conversations
+ * - Waitlist leads (`pending` / `archived`) older than 365 days
  * - Clients whose `retention_expires_at` has elapsed (max 50 per run)
  */
 export async function runGdprRetentionCleanup(
@@ -24,6 +26,7 @@ export async function runGdprRetentionCleanup(
   const nowSec = Math.floor(now.getTime() / 1000);
   const simCutoffIso = new Date(now.getTime() - 30 * 86400_000).toISOString();
   const msgCutoffIso = new Date(now.getTime() - 365 * 86400_000).toISOString();
+  const waitlistCutoffSql = msgCutoffIso.slice(0, 19).replace("T", " ");
 
   const sessionRes = await env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?")
     .bind(nowIso)
@@ -44,6 +47,20 @@ export async function runGdprRetentionCleanup(
       .run();
   } catch {
     // Tollera ambienti test/locali in cui le migrazioni 0006/0007 non sono ancora applicate
+  }
+
+  let expiredWaitlistLeadsDeleted = 0;
+  try {
+    const waitlistRes = await env.DB.prepare(
+      `DELETE FROM waitlist_leads
+       WHERE status IN ('pending', 'archived')
+         AND replace(substr(created_at, 1, 19), 'T', ' ') < ?`
+    )
+      .bind(waitlistCutoffSql)
+      .run();
+    expiredWaitlistLeadsDeleted = waitlistRes.meta?.changes ?? 0;
+  } catch {
+    // Tollera ambienti test senza tabella waitlist_leads
   }
 
   const simRes = await env.DB.prepare(
@@ -87,5 +104,6 @@ export async function runGdprRetentionCleanup(
     oldMessagesDeleted: msgRes.meta?.changes ?? 0,
     expiredClientsErased,
     r2PhotosDeleted,
+    expiredWaitlistLeadsDeleted,
   };
 }

@@ -51,6 +51,7 @@ import {
 } from "./scheduling/slots";
 import { currentPeriodYm, runHourlyReminders } from "./cron/reminders";
 import { runGdprRetentionCleanup } from "./cron/retention";
+import { reconcileCompletedAppointments } from "./finance/reconcile";
 import {
   computeClientRetentionExpiry,
   eraseClientData,
@@ -375,6 +376,19 @@ app.post("/api/auth/register", async (c) => {
   return c.json({ studio }, 201);
 });
 
+const WAITLIST_EMAIL_REGEX =
+  /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+const WAITLIST_IG_REGEX = /^[a-zA-Z0-9._]{1,30}$/;
+const WAITLIST_UNIFORM_RESPONSE = {
+  ok: true,
+  message:
+    "Richiesta ricevuta! Se il tuo studio non era già in lista, ti contatteremo appena sarà disponibile un invito.",
+};
+
+function stripControlChars(input: string): string {
+  return input.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
+}
+
 app.post("/api/waitlist", async (c) => {
   const body = await c.req.json<{
     email?: string;
@@ -384,24 +398,11 @@ app.post("/api/waitlist", async (c) => {
     whatsappPhone?: string;
     notes?: string;
     privacy_accepted?: boolean;
+    website_url?: string;
   }>();
 
-  const email = (body.email || "").trim().toLowerCase();
-  const studioName = (body.studioName || "").trim();
-
-  if (!email || !email.includes("@") || email.length > 254) {
-    return c.json({ error: "Inserisci un'email valida" }, 400);
-  }
-  if (!studioName || studioName.length > 120) {
-    return c.json({ error: "Inserisci il nome del tuo studio" }, 400);
-  }
-  if (body.privacy_accepted !== true) {
-    return c.json({ error: "Accetta l'informativa sulla privacy per inviare la richiesta" }, 400);
-  }
-
-  const waitlistIpKey = await buildRateLimitClientKey(
-    c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for")
-  );
+  const rawIp = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for") || null;
+  const waitlistIpKey = await buildRateLimitClientKey(rawIp);
   const waitlistLimit = await checkRateLimit(c.env.DB, {
     bucket: "waitlist",
     identifier: waitlistIpKey,
@@ -413,40 +414,90 @@ app.post("/api/waitlist", async (c) => {
     return c.json({ error: "Troppe richieste inviate. Riprova più tardi." }, 429);
   }
 
-  const existing = await c.env.DB.prepare(
-    "SELECT id FROM waitlist_leads WHERE email = ? LIMIT 1"
-  )
-    .bind(email)
-    .first<{ id: string }>();
+  // SEC-LP-02: Honeypot anti-bot cookie-free (risposta uniforme 200 OK senza scrivere su D1)
+  if (typeof body.website_url === "string" && body.website_url.trim().length > 0) {
+    await logSecurityEvent(c.env.DB, {
+      eventType: "waitlist_honeypot_triggered",
+      ipAddress: rawIp,
+    });
+    return c.json(WAITLIST_UNIFORM_RESPONSE, 200);
+  }
 
-  if (existing) {
+  const rawEmail = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const studioName = typeof body.studioName === "string" ? stripControlChars(body.studioName) : "";
+
+  if (
+    !rawEmail ||
+    rawEmail.length > 254 ||
+    /[\u0000-\u001F\u007F\s]/.test(rawEmail) ||
+    !WAITLIST_EMAIL_REGEX.test(rawEmail)
+  ) {
+    return c.json({ error: "Inserisci un'email valida" }, 400);
+  }
+  if (studioName.length < 2 || studioName.length > 120) {
+    return c.json({ error: "Inserisci il nome del tuo studio (2-120 caratteri)" }, 400);
+  }
+  if (body.privacy_accepted !== true) {
+    return c.json({ error: "Accetta l'informativa sulla privacy per inviare la richiesta" }, 400);
+  }
+
+  const rawIg =
+    typeof body.instagramHandle === "string"
+      ? body.instagramHandle.trim().replace(/^@+/, "")
+      : "";
+  if (rawIg.length > 0 && !WAITLIST_IG_REGEX.test(rawIg)) {
     return c.json(
-      {
-        ok: true,
-        alreadyRegistered: true,
-        message: "Sei già in lista d'attesa! Ti contatteremo appena si libera un posto.",
-      },
-      200
+      { error: "Username Instagram non valido (usa solo lettere, numeri, punti o underscore)" },
+      400
     );
+  }
+  const instagramHandle = rawIg || null;
+
+  const rawPhone = typeof body.whatsappPhone === "string" ? body.whatsappPhone.trim() : "";
+  let whatsappPhone: string | null = null;
+  if (rawPhone.length > 0) {
+    const normalizedPhone = normalizePhoneE164(rawPhone);
+    if (!normalizedPhone || !isValidPhoneE164(normalizedPhone)) {
+      return c.json({ error: "Numero WhatsApp non valido (es. +39 333 1234567)" }, 400);
+    }
+    whatsappPhone = normalizedPhone;
+  }
+
+  const cleanedNotes = typeof body.notes === "string" ? stripControlChars(body.notes) : "";
+  if (cleanedNotes.length > 400) {
+    return c.json({ error: "Le note possono contenere al massimo 400 caratteri" }, 400);
+  }
+  const notes = cleanedNotes || null;
+
+  // Rate limit secondario per email (SHA-256) contro spam distribuito sullo stesso indirizzo
+  const emailHash = await sha256Hex(rawEmail);
+  const emailLimit = await checkRateLimit(c.env.DB, {
+    bucket: "waitlist_email",
+    identifier: emailHash,
+    maxRequests: 3,
+    windowSeconds: 3600,
+  });
+  if (!emailLimit.allowed) {
+    c.header("Retry-After", String(emailLimit.retryAfterSec));
+    return c.json({ error: "Troppe richieste per questa email. Riprova più tardi." }, 429);
   }
 
   const category = ["lash", "nail", "aesthetics"].includes(body.category || "")
     ? body.category!
     : "lash";
-  const instagramHandle = (body.instagramHandle || "").trim().replace(/^@+/, "").slice(0, 60) || null;
-  const whatsappPhone = normalizePhoneE164(body.whatsappPhone);
-  const notes = (body.notes || "").trim().slice(0, 400) || null;
   const nowIso = new Date().toISOString();
 
+  // SEC-LP-01: Inserimento atomico anti-TOCTOU + risposta uniforme anti-enumerazione
   await c.env.DB.prepare(
     `INSERT INTO waitlist_leads (
        id, email, studio_name, category, instagram_handle, whatsapp_phone, notes,
        privacy_policy_version, privacy_accepted_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(email) DO NOTHING`
   )
     .bind(
       crypto.randomUUID(),
-      email,
+      rawEmail,
       studioName,
       category,
       instagramHandle,
@@ -457,14 +508,7 @@ app.post("/api/waitlist", async (c) => {
     )
     .run();
 
-  return c.json(
-    {
-      ok: true,
-      alreadyRegistered: false,
-      message: "Richiesta inviata! Ti contatteremo presto con il tuo codice invito.",
-    },
-    201
-  );
+  return c.json(WAITLIST_UNIFORM_RESPONSE, 200);
 });
 
 app.post("/api/auth/login", async (c) => {
@@ -1570,10 +1614,14 @@ app.put("/api/appointments/:id", requireAuth, async (c) => {
   const nextStartsIso = nextStartsDate.toISOString();
   const nextEndsIso = nextEndsDate.toISOString();
   const startsChanged = nextStartsIso !== String(current.starts_at);
-  const nextStatus =
-    startsChanged && String(current.status) === "reminder_sent"
+  const currentStatus = String(current.status);
+  const movedIntoFuture =
+    currentStatus === "completed" && nextEndsDate.getTime() > Date.now();
+  const nextStatus = movedIntoFuture
+    ? "booked"
+    : startsChanged && currentStatus === "reminder_sent"
       ? "booked"
-      : String(current.status);
+      : currentStatus;
   const nextReminderSentAt = startsChanged
     ? null
     : ((current.reminder_sent_at as string | null) ?? null);
@@ -1652,12 +1700,64 @@ app.put("/api/appointments/:id", requireAuth, async (c) => {
       .run();
   }
 
+  if (movedIntoFuture) {
+    await c.env.DB.prepare(
+      "DELETE FROM finance_entries WHERE appointment_id = ? AND studio_id = ?"
+    )
+      .bind(id, studioId)
+      .run();
+  } else if (currentStatus === "completed") {
+    if (nextPrice <= 0) {
+      await c.env.DB.prepare(
+        "DELETE FROM finance_entries WHERE appointment_id = ? AND studio_id = ?"
+      )
+        .bind(id, studioId)
+        .run();
+    } else {
+      const studioRow = await repo.getStudio();
+      const occurredOn = getLocalDateStr(
+        nextStartsDate,
+        studioRow?.timezone || "Europe/Rome"
+      );
+      await c.env.DB.prepare(
+        `UPDATE finance_entries
+         SET amount_cents = ?, occurred_on = ?
+         WHERE appointment_id = ? AND studio_id = ?`
+      )
+        .bind(nextPrice, occurredOn, id, studioId)
+        .run();
+    }
+  }
+
   return c.json({ ok: true });
 });
 
 app.delete("/api/appointments/:id", requireAuth, async (c) => {
   const studioId = c.get("studioId");
   const id = c.req.param("id");
+  const existing = await c.env.DB.prepare(
+    "SELECT id, client_id, status FROM appointments WHERE id = ? AND studio_id = ?"
+  )
+    .bind(id, studioId)
+    .first<{ id: string; client_id: string; status: string }>();
+  if (!existing) {
+    return c.json({ error: "Appuntamento non trovato" }, 404);
+  }
+
+  await c.env.DB.prepare(
+    "DELETE FROM finance_entries WHERE appointment_id = ? AND studio_id = ?"
+  )
+    .bind(id, studioId)
+    .run();
+
+  if (existing.status === "no_show") {
+    await c.env.DB.prepare(
+      "UPDATE clients SET no_show_count = MAX(0, no_show_count - 1) WHERE id = ? AND studio_id = ?"
+    )
+      .bind(existing.client_id, studioId)
+      .run();
+  }
+
   const res = await c.env.DB.prepare(
     "DELETE FROM appointments WHERE id = ? AND studio_id = ?"
   )
@@ -1688,7 +1788,15 @@ app.post("/api/appointments/:id/status", requireAuth, async (c) => {
   }
 
   const appt = await c.env.DB.prepare(
-    "SELECT id, client_id, price_cents, starts_at, status FROM appointments WHERE id = ? AND studio_id = ?"
+    `SELECT a.id, a.client_id, a.price_cents, a.starts_at, a.status,
+            COALESCE(a.service_names_snapshot, sv.name, 'Trattamento') AS service_label,
+            c.full_name AS client_name,
+            s.timezone AS studio_timezone
+     FROM appointments a
+     LEFT JOIN services sv ON sv.id = a.service_id AND sv.studio_id = a.studio_id
+     LEFT JOIN clients c ON c.id = a.client_id AND c.studio_id = a.studio_id
+     LEFT JOIN studios s ON s.id = a.studio_id
+     WHERE a.id = ? AND a.studio_id = ?`
   )
     .bind(id, studioId)
     .first<{
@@ -1697,6 +1805,9 @@ app.post("/api/appointments/:id/status", requireAuth, async (c) => {
       price_cents: number;
       starts_at: string;
       status: string;
+      service_label: string | null;
+      client_name: string | null;
+      studio_timezone: string | null;
     }>();
 
   if (!appt) return c.json({ error: "Appuntamento non trovato" }, 404);
@@ -1709,32 +1820,55 @@ app.post("/api/appointments/:id/status", requireAuth, async (c) => {
     .run();
 
   // Se completato per la prima volta, registra automaticamente l'entrata personale (DEC-004)
-  if (body.status === "completed" && appt.status !== "completed") {
-    const alreadyLogged = await c.env.DB.prepare(
-      "SELECT id FROM finance_entries WHERE appointment_id = ? AND studio_id = ?"
+  if (body.status === "completed" && appt.status !== "completed" && appt.price_cents > 0) {
+    const occurredOn = getLocalDateStr(
+      new Date(appt.starts_at),
+      appt.studio_timezone || "Europe/Rome"
+    );
+    const note = `${(appt.client_name || "Cliente").trim()} · ${(appt.service_label || "Trattamento").trim()} (automatico da agenda)`.slice(0, 400);
+    await c.env.DB.prepare(
+      `INSERT INTO finance_entries (id, studio_id, entry_type, amount_cents, category, appointment_id, occurred_on, note)
+       SELECT ?, ?, 'income', ?, 'Trattamento', ?, ?, ?
+       WHERE NOT EXISTS (
+         SELECT 1 FROM finance_entries WHERE appointment_id = ? AND studio_id = ?
+       )`
     )
-      .bind(id, studioId)
-      .first();
-    if (!alreadyLogged) {
-      await c.env.DB.prepare(
-        `INSERT INTO finance_entries (id, studio_id, entry_type, amount_cents, category, appointment_id, occurred_on, note)
-         VALUES (?, ?, 'income', ?, 'Trattamento', ?, ?, 'Registrato da agenda')`
+      .bind(
+        crypto.randomUUID(),
+        studioId,
+        appt.price_cents,
+        id,
+        occurredOn,
+        note,
+        id,
+        studioId
       )
-        .bind(
-          crypto.randomUUID(),
-          studioId,
-          appt.price_cents,
-          id,
-          appt.starts_at.slice(0, 10)
-        )
-        .run();
-    }
+      .run();
   }
 
-  // Se no_show per la prima volta, incrementa contatore buche della cliente
+  // Se l'appuntamento non è più svolto (no_show, disdetta, spostato), rimuovi l'eventuale entrata collegata
+  if (
+    body.status === "no_show" ||
+    body.status === "cancelled_early" ||
+    body.status === "rescheduled"
+  ) {
+    await c.env.DB.prepare(
+      "DELETE FROM finance_entries WHERE appointment_id = ? AND studio_id = ?"
+    )
+      .bind(id, studioId)
+      .run();
+  }
+
+  // Aggiorna contatore no-show in modo coerente (evita doppi incrementi e supporta correzioni)
   if (body.status === "no_show" && appt.status !== "no_show") {
     await c.env.DB.prepare(
       "UPDATE clients SET no_show_count = no_show_count + 1 WHERE id = ? AND studio_id = ?"
+    )
+      .bind(appt.client_id, studioId)
+      .run();
+  } else if (body.status !== "no_show" && appt.status === "no_show") {
+    await c.env.DB.prepare(
+      "UPDATE clients SET no_show_count = MAX(0, no_show_count - 1) WHERE id = ? AND studio_id = ?"
     )
       .bind(appt.client_id, studioId)
       .run();
@@ -1752,16 +1886,19 @@ app.get("/api/finance", requireAuth, async (c) => {
   if (!/^\d{4}-\d{2}$/.test(periodYm)) {
     return c.json({ error: "Formato periodo non valido (atteso YYYY-MM)" }, 400);
   }
+
+  await reconcileCompletedAppointments(c.env.DB, { studioId });
+
   const repo = withStudioScope(c.env.DB, studioId);
 
   const [studio, entries, appts, usage] = await Promise.all([
     repo.getStudio(),
     repo.listFinanceEntries(periodYm),
     c.env.DB.prepare(
-      "SELECT status, price_cents FROM appointments WHERE studio_id = ? AND starts_at LIKE ?"
+      "SELECT status, price_cents, confirmed_at FROM appointments WHERE studio_id = ? AND starts_at LIKE ?"
     )
       .bind(studioId, `${periodYm}%`)
-      .all<{ status: string; price_cents: number }>(),
+      .all<{ status: string; price_cents: number; confirmed_at: string | null }>(),
     c.env.DB.prepare(
       "SELECT wa_utility_sent FROM usage_ledger WHERE studio_id = ? AND period_ym = ?"
     )
@@ -1778,7 +1915,13 @@ app.get("/api/finance", requireAuth, async (c) => {
 
   const rows = appts.results;
   const totalAppointments = rows.length;
-  const confirmedCount = rows.filter((r) => r.status === "confirmed").length;
+  const confirmedCount = rows.filter(
+    (r) =>
+      r.status === "confirmed" ||
+      (Boolean(r.confirmed_at) &&
+        r.status !== "cancelled_early" &&
+        r.status !== "rescheduled")
+  ).length;
   const completedCount = rows.filter((r) => r.status === "completed").length;
   const cancelledEarlyCount = rows.filter((r) => r.status === "cancelled_early").length;
   const noShowCount = rows.filter((r) => r.status === "no_show").length;
@@ -3660,6 +3803,28 @@ app.patch("/api/admin/waitlist/:id", requirePlatformAdmin, async (c) => {
   return c.json({ ok: true, id: leadId, status: body.status });
 });
 
+app.delete("/api/admin/waitlist/:id", requirePlatformAdmin, async (c) => {
+  const leadId = (c.req.param("id") || "").trim();
+  if (!leadId || leadId.length > 80) {
+    return c.json({ error: "ID richiesta non valido" }, 400);
+  }
+
+  const res = await c.env.DB.prepare("DELETE FROM waitlist_leads WHERE id = ?")
+    .bind(leadId)
+    .run();
+  if ((res.meta?.changes ?? 0) === 0) {
+    return c.json({ error: "Richiesta lista d'attesa non trovata" }, 404);
+  }
+
+  const rawIp = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for") || null;
+  await logSecurityEvent(c.env.DB, {
+    eventType: "admin_waitlist_deleted",
+    ipAddress: rawIp,
+  });
+
+  return c.json({ ok: true, id: leadId });
+});
+
 app.get("/api/admin/studios", requirePlatformAdmin, async (c) => {
   const periodYm = currentPeriodYm();
   const { results } = await c.env.DB.prepare(
@@ -3727,9 +3892,18 @@ export default {
   async scheduled(controller: ScheduledController, env: AppBindings, ctx: ExecutionContext) {
     ctx.waitUntil(
       (async () => {
-        const [reminders, retention] = await Promise.all([
+        const [reminders, retention, financeReconcile] = await Promise.all([
           runHourlyReminders(env),
           runGdprRetentionCleanup(env),
+          reconcileCompletedAppointments(env.DB).catch((err) => {
+            console.error(
+              JSON.stringify({
+                event: "finance_reconcile_failed",
+                error: err instanceof Error ? err.message : "unknown_error",
+              })
+            );
+            return null;
+          }),
         ]);
         console.log(
           JSON.stringify({
@@ -3738,6 +3912,7 @@ export default {
             scheduledTime: new Date(controller.scheduledTime).toISOString(),
             reminders,
             retention,
+            financeReconcile,
           })
         );
       })()

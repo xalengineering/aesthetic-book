@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Calendar, Users, TrendingUp, Settings, MessageCircle } from "lucide-react";
 import { apiFetch } from "./lib/api";
 import type { ConversationRecord, Studio } from "../shared/types";
+import LandingPage from "./pages/LandingPage";
 import AuthPage from "./pages/AuthPage";
 import CalendarPage from "./pages/CalendarPage";
 import ClientsPage from "./pages/ClientsPage";
@@ -15,34 +16,82 @@ import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
 import AdminPage from "./pages/AdminPage";
 import { AppShell } from "./components/AppShell";
 
+const SESSION_HINT_KEY = "ab_session_hint";
+const INVITE_CODE_REGEX = /^[A-Z0-9_-]{3,40}$/i;
+
+function hasSessionHint(): boolean {
+  try {
+    return window.localStorage.getItem(SESSION_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setSessionHint(active: boolean): void {
+  try {
+    if (active) {
+      window.localStorage.setItem(SESSION_HINT_KEY, "1");
+    } else {
+      window.localStorage.removeItem(SESSION_HINT_KEY);
+    }
+  } catch {
+    // Ignore storage errors (e.g. Safari private mode)
+  }
+}
+
 export default function App() {
   const location = useLocation();
   const isAdminRoute =
     location.pathname === "/admin" || location.pathname.startsWith("/admin/");
-  const isPublicRoute =
+  const isStandalonePublicRoute =
     location.pathname.startsWith("/b/") ||
     location.pathname.startsWith("/m/") ||
     location.pathname === "/privacy" ||
     isAdminRoute;
+  const isLandingRoute = location.pathname === "/";
 
   const [studio, setStudio] = useState<Studio | null>(null);
-  const [checkingAuth, setCheckingAuth] = useState(!isPublicRoute);
+  const [authChecked, setAuthChecked] = useState<boolean>(
+    isStandalonePublicRoute || (isLandingRoute && !hasSessionHint())
+  );
   const [copied, setCopied] = useState(false);
   const [escalationCount, setEscalationCount] = useState(0);
 
   useEffect(() => {
-    if (isPublicRoute) {
-      setCheckingAuth(false);
+    if (isStandalonePublicRoute) {
+      setAuthChecked(true);
       return;
     }
+
+    // SEC-LP-05: Su "/" senza hint locale, evita chiamate a freddo verso /api/auth/me (zero 401/wake Worker)
+    if (isLandingRoute && !hasSessionHint()) {
+      setAuthChecked(true);
+      return;
+    }
+
+    let cancelled = false;
     apiFetch<{ studio: Studio }>("/api/auth/me")
-      .then((res) => setStudio(res.studio))
-      .catch(() => setStudio(null))
-      .finally(() => setCheckingAuth(false));
-  }, [isPublicRoute]);
+      .then((res) => {
+        if (cancelled) return;
+        setStudio(res.studio);
+        setSessionHint(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStudio(null);
+        setSessionHint(false);
+      })
+      .finally(() => {
+        if (!cancelled) setAuthChecked(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isStandalonePublicRoute, isLandingRoute]);
 
   useEffect(() => {
-    if (!studio || isPublicRoute) return;
+    if (!studio || isStandalonePublicRoute || isLandingRoute) return;
     apiFetch<{ conversations: ConversationRecord[] }>("/api/inbox")
       .then((res) => {
         const count = res.conversations.filter(
@@ -51,9 +100,21 @@ export default function App() {
         setEscalationCount(count);
       })
       .catch(() => {});
-  }, [studio?.id, location.pathname, isPublicRoute]);
+  }, [studio?.id, location.pathname, isStandalonePublicRoute, isLandingRoute]);
 
-  if (isPublicRoute) {
+  function handleAuthenticated(nextStudio: Studio) {
+    setSessionHint(true);
+    setStudio(nextStudio);
+    setAuthChecked(true);
+  }
+
+  function handleClearSession() {
+    setSessionHint(false);
+    setStudio(null);
+    setAuthChecked(true);
+  }
+
+  if (isStandalonePublicRoute) {
     return (
       <Routes>
         <Route path="/b/:slug" element={<PublicBookingPage />} />
@@ -65,7 +126,15 @@ export default function App() {
     );
   }
 
-  if (checkingAuth) {
+  if (isLandingRoute) {
+    const rawInvite = new URLSearchParams(location.search).get("invite")?.trim() || "";
+    if (INVITE_CODE_REGEX.test(rawInvite)) {
+      return <Navigate to={`/login?invite=${encodeURIComponent(rawInvite)}`} replace />;
+    }
+    return <LandingPage isAuthenticated={Boolean(studio)} />;
+  }
+
+  if (!authChecked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-muted">
         Caricamento Aesthetic-Book...
@@ -73,8 +142,15 @@ export default function App() {
     );
   }
 
+  if (location.pathname === "/login") {
+    if (studio) {
+      return <Navigate to="/calendar" replace />;
+    }
+    return <AuthPage onAuthenticated={handleAuthenticated} />;
+  }
+
   if (!studio) {
-    return <AuthPage onAuthenticated={setStudio} />;
+    return <Navigate to="/login" replace />;
   }
 
   const bookingUrl = `${window.location.origin}/b/${studio.slug}`;
@@ -86,8 +162,8 @@ export default function App() {
   }
 
   async function handleLogout() {
-    await apiFetch("/api/auth/logout", { method: "POST" });
-    setStudio(null);
+    await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    handleClearSession();
   }
 
   const navItems = [
@@ -117,7 +193,7 @@ export default function App() {
             <SettingsPage
               studio={studio}
               onStudioUpdated={setStudio}
-              onAccountDeleted={() => setStudio(null)}
+              onAccountDeleted={handleClearSession}
             />
           }
         />

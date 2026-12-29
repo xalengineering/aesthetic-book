@@ -182,7 +182,7 @@ export default function AdminPage() {
   }
 
   function inviteUrlFor(code: string): string {
-    return `${window.location.origin}/?invite=${encodeURIComponent(code)}`;
+    return `${window.location.origin}/login?invite=${encodeURIComponent(code)}`;
   }
 
   async function copyInviteLink(code: string) {
@@ -712,6 +712,39 @@ export default function AdminPage() {
                             Ripristina
                           </button>
                         )}
+                        <button
+                          type="button"
+                          disabled={busyId === lead.id}
+                          onClick={async () => {
+                            if (
+                              !window.confirm(
+                                `Eliminare definitivamente la richiesta di "${lead.studio_name}" dalla lista d'attesa (GDPR Art. 17)?`
+                              )
+                            ) {
+                              return;
+                            }
+                            setActionError(null);
+                            setBusyId(lead.id);
+                            try {
+                              await apiFetch(
+                                `/api/admin/waitlist/${encodeURIComponent(lead.id)}`,
+                                { method: "DELETE" }
+                              );
+                              setLeads((prev) => prev.filter((l) => l.id !== lead.id));
+                            } catch (err) {
+                              setActionError(
+                                err instanceof Error
+                                  ? err.message
+                                  : "Errore eliminazione richiesta"
+                              );
+                            } finally {
+                              setBusyId(null);
+                            }
+                          }}
+                          className="min-h-11 px-3 py-1.5 rounded-button border border-danger/30 text-danger hover:bg-danger-bg text-xs font-medium transition disabled:opacity-60"
+                        >
+                          Elimina
+                        </button>
                       </div>
                     </div>
                   );

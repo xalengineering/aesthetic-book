@@ -7,15 +7,23 @@
 
 ## 1. Registro delle Attività di Trattamento (RoPA — Art. 30 GDPR)
 
-### A. Aesthetic-Book come Titolare del Trattamento (Account Professioniste)
+### A. Aesthetic-Book come Titolare del Trattamento (Account Professioniste, Lista d'Attesa & Contatti)
 
-- **Nome trattamento:** Gestione account Studio, autenticazione e configurazione servizio
+- **Nome trattamento:** Gestione account Studio, autenticazione e configurazione servizio (incluso modulo agenda/promemoria **Aesthetic Planner**)
 - **Finalità:** Registrazione, login sicuro, configurazione listino/orari, notifiche operative Web Push e alert disdette/escalation alla titolare
 - **Base giuridica:** Contratto (`Art. 6(1)(b)`) · Legittimo interesse sicurezza (`Art. 6(1)(f)`) · Obbligo legale su prova consensi (`Art. 6(1)(c)`)
 - **Interessate:** Professioniste beauty (titolari di studio)
 - **Categorie di dati:** Email, hash PBKDF2-SHA256 password, nome studio, categoria, numero WhatsApp titolare (opzionale), indirizzo studio (opzionale), endpoint Web Push, timestamp accettazione Privacy Policy
 - **Conservazione:** Durata dell'account; cancellazione immediata tramite `DELETE /api/account` (`eraseStudioAccount`)
 - **Misure tecniche:** Password ≥ 12 caratteri, cookie `HttpOnly; SameSite=Lax; Secure`, header `Referrer-Policy: no-referrer`, `HSTS`, `X-Frame-Options: DENY`
+
+- **Nome trattamento:** Lista d'attesa Beta Privata (`/api/waitlist`) e Contatti informativi (`info@aesthetic-book.com`)
+- **Finalità:** Raccolta richieste di accesso alla Beta Privata su invito e gestione comunicazioni informative/richieste diritti
+- **Base giuridica:** Misure precontrattuali su richiesta dell'interessata (`Art. 6(1)(b)`) / Consenso espresso (`Art. 6(1)(a)`) tramite checkbox non preselezionata
+- **Interessate:** Professioniste beauty che richiedono invito dalla landing page
+- **Categorie di dati:** Nome studio, email, categoria attività, numero WhatsApp (opzionale), username Instagram (opzionale), note libere (opzionale)
+- **Conservazione:** Massima **12 mesi** (365 giorni) con pulizia automatica in `runGdprRetentionCleanup` per lead `pending`/`archived`; cancellazione immediata Art. 17 tramite `DELETE /api/admin/waitlist/:id` in `/admin`
+- **Misure tecniche:** Rate-limit IP (`5/ora`) + rate-limit hash SHA-256 email (`3/ora`), honeypot anti-bot cookie-free (`website_url`), inserimento atomico `ON CONFLICT DO NOTHING` con risposta uniforme `200 OK` (zero email enumeration), validazione rigorosa sintassi IG/E.164 e instradamento email tramite Cloudflare Email Routing
 
 ### B. Aesthetic-Book come Responsabile del Trattamento (Art. 28 GDPR) per conto dello Studio
 

@@ -4,6 +4,22 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-12-29 — Landing Page "Soft Beauty", Sub-Brand "Aesthetic Planner", Hardening `SEC-LP-01..06` & Fix Automatico `/finance`
+
+- **Posizionamento & Landing Page Pubblica (`/`):**
+  - Creata [`src/client/pages/LandingPage.tsx`](../src/client/pages/LandingPage.tsx) secondo [`DESIGN.md`](../DESIGN.md) (zero hex raw, zero emoji, solo token CSS e `lucide-react`), integrando esplicitamente il sub-brand **`Aesthetic Planner`** (*sistema di agenda e promemoria WhatsApp di Aesthetic-Book*) in Hero, anteprima chat WhatsApp in codice, sezione dedicata in 3 step, 5 pilastri (revisione Trello *Commerciale*), FAQ, form `#lista-attesa` e footer con `info@aesthetic-book.com`; aggiornati titolo e Open Graph in [`index.html`](../index.html).
+  - Aggiornato [`src/client/App.tsx`](../src/client/App.tsx) con `/` pubblico, `/login` dedicato, redirect `/?invite=` → `/login?invite=` e hint booleano zero-PII `ab_session_hint` (`SEC-LP-05`) per evitare chiamate `/api/auth/me` a freddo dai visitatori.
+- **Hardening Sicurezza & GDPR (`SEC-LP-01`..`SEC-LP-06`):**
+  - [`src/server/index.ts`](../src/server/index.ts): `POST /api/waitlist` ora usa `INSERT ... ON CONFLICT(email) DO NOTHING` con risposta uniforme `200 OK` anti-enumerazione, honeypot cookie-free `website_url` (con `waitlist_honeypot_triggered` in audit log), doppio rate-limit IP + email SHA-256 e validazione rigorosa su email, handle IG, telefono E.164 e note; aggiunto `DELETE /api/admin/waitlist/:id` (GDPR Art. 17).
+  - [`src/server/cron/retention.ts`](../src/server/cron/retention.ts): aggiunta pulizia automatica dopo 365 giorni per lead `pending`/`archived` in `waitlist_leads`.
+  - Aggiornati [`AuthPage.tsx`](../src/client/pages/AuthPage.tsx) (scrubbing immediato di `?invite=` dalla URL), [`AdminPage.tsx`](../src/client/pages/AdminPage.tsx) (`/login?invite=` e bottone *Elimina* Art. 17), [`PrivacyPolicyPage.tsx`](../src/client/pages/PrivacyPolicyPage.tsx) e [`docs/07-gdpr-ropa-e-compliance.md`](../docs/07-gdpr-ropa-e-compliance.md).
+- **Fix Bug Trello — Automatizzazione Entrate, Uscite e Ricalcolo KPI (`/finance`):**
+  - Creato [`src/server/finance/reconcile.ts`](../src/server/finance/reconcile.ts) (`reconcileCompletedAppointments`) per chiudere automaticamente gli appuntamenti passati (`ends_at <= now`) e contabilizzarli idempotentemente in `finance_entries` nella data locale dello studio.
+  - Collegata la riconciliazione a `GET /api/finance` e al cron orario `scheduled` in [`src/server/index.ts`](../src/server/index.ts), sincronizzati `PUT`/`DELETE`/cambio stato su `finance_entries` e `no_show_count`, preservato `confirmed_count` dopo il completamento e aggiornata [`FinancePage.tsx`](../src/client/pages/FinancePage.tsx) (mese coerente e badge *Da agenda*). Chiusa la card Trello *Automatizzare le entrate delle clienti*.
+- **Verifiche:** `npm run typecheck` (0 errori), `npm test` (**72/72 test verdi su 16/16 file** incluse [`tests/invite-waitlist.test.ts`](../tests/invite-waitlist.test.ts) e [`tests/finance-reconcile.test.ts`](../tests/finance-reconcile.test.ts)), `npm audit --audit-level=moderate`, `cf build` e `cf deploy --prebuilt --no-provision --dry-run --profile aesthetic-book`.
+
+---
+
 ## 2026-12-21 — Audit & Fix Promemoria WhatsApp (`/b/:slug` → `/m/:token`), Finestra Conferma 36h & Ripristino Cloudflare Workers Builds
 
 - **Diagnosi forense su D1 & Telemetria Cloudflare:**

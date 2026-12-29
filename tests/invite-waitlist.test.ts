@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { app } from "../src/server/index";
 import type { AppBindings } from "../src/server/env";
+import { runGdprRetentionCleanup } from "../src/server/cron/retention";
 import { DEFAULT_BOOKING_RULES, DEFAULT_OPENING_HOURS } from "../src/shared/types";
 
 interface InviteRow {
@@ -19,6 +20,8 @@ interface WaitlistRow {
   instagram_handle: string | null;
   whatsapp_phone: string | null;
   notes: string | null;
+  status?: string;
+  created_at?: string;
 }
 
 function createMockDb(options?: {
@@ -33,8 +36,12 @@ function createMockDb(options?: {
     (options?.existingUserEmails || []).map((e) => e.toLowerCase())
   );
   const waitlist = new Map<string, WaitlistRow>(
-    (options?.waitlist || []).map((w) => [w.email.toLowerCase(), { ...w }])
+    (options?.waitlist || []).map((w) => [
+      w.email.toLowerCase(),
+      { status: "pending", created_at: "2026-12-29 10:00:00", ...w },
+    ])
   );
+  const auditLogs: Array<{ event_type: string; actor_ip_hash: string | null }> = [];
   const insertedStudios: Array<{ id: string; inviteCodeUsed: string | null }> = [];
   let createdStudioRow: Record<string, unknown> | null = null;
 
@@ -111,6 +118,10 @@ function createMockDb(options?: {
         return { meta: { changes: 1 } };
       }
       if (sql.includes("INSERT INTO waitlist_leads")) {
+        const emailKey = String(args[1]).toLowerCase();
+        if (sql.includes("ON CONFLICT(email) DO NOTHING") && waitlist.has(emailKey)) {
+          return { meta: { changes: 0 } };
+        }
         const row: WaitlistRow = {
           id: String(args[0]),
           email: String(args[1]),
@@ -119,9 +130,41 @@ function createMockDb(options?: {
           instagram_handle: (args[4] as string | null) ?? null,
           whatsapp_phone: (args[5] as string | null) ?? null,
           notes: (args[6] as string | null) ?? null,
+          status: "pending",
+          created_at: new Date().toISOString().slice(0, 19).replace("T", " "),
         };
-        waitlist.set(row.email.toLowerCase(), row);
+        waitlist.set(emailKey, row);
         return { meta: { changes: 1 } };
+      }
+      if (sql.includes("INSERT INTO security_audit_logs")) {
+        auditLogs.push({
+          event_type: String(args[2]),
+          actor_ip_hash: (args[3] as string | null) ?? null,
+        });
+        return { meta: { changes: 1 } };
+      }
+      if (sql.includes("DELETE FROM waitlist_leads WHERE id = ?")) {
+        const id = String(args[0]);
+        for (const [k, row] of waitlist.entries()) {
+          if (row.id === id) {
+            waitlist.delete(k);
+            return { meta: { changes: 1 } };
+          }
+        }
+        return { meta: { changes: 0 } };
+      }
+      if (sql.includes("DELETE FROM waitlist_leads") && sql.includes("status IN ('pending', 'archived')")) {
+        const cutoff = String(args[0]);
+        let changes = 0;
+        for (const [k, row] of waitlist.entries()) {
+          const st = row.status || "pending";
+          const createdSql = (row.created_at || "").slice(0, 19).replace("T", " ");
+          if ((st === "pending" || st === "archived") && createdSql < cutoff) {
+            waitlist.delete(k);
+            changes += 1;
+          }
+        }
+        return { meta: { changes } };
       }
       return { meta: { changes: 1 } };
     },
@@ -140,7 +183,7 @@ function createMockDb(options?: {
     },
   } as unknown as D1Database;
 
-  return { db, invites, waitlist, insertedStudios };
+  return { db, invites, waitlist, auditLogs, insertedStudios };
 }
 
 function registerRequest(payload: Record<string, unknown>, env: AppBindings) {
@@ -346,10 +389,13 @@ describe("Invite-Only Registration & Waitlist", () => {
       },
       env
     );
-    expect(created.status).toBe(201);
-    expect(await created.json()).toMatchObject({ ok: true, alreadyRegistered: false });
+    expect(created.status).toBe(200);
+    const createdBody = (await created.json()) as Record<string, unknown>;
+    expect(createdBody.ok).toBe(true);
+    expect(createdBody.alreadyRegistered).toBeUndefined();
     expect(waitlist.get("lead@example.com")?.instagram_handle).toBe("studionail.mo");
 
+    // SEC-LP-01: Duplicato restituisce risposta uniforme 200 OK senza enumerazione né sovrascrittura
     const duplicate = await app.request(
       "http://localhost/api/waitlist",
       {
@@ -357,13 +403,169 @@ describe("Invite-Only Registration & Waitlist", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: "lead@example.com",
-          studioName: "Studio Nail Modena",
+          studioName: "Altro Nome Studio",
           privacy_accepted: true,
         }),
       },
       env
     );
     expect(duplicate.status).toBe(200);
-    expect(await duplicate.json()).toMatchObject({ ok: true, alreadyRegistered: true });
+    const duplicateBody = (await duplicate.json()) as Record<string, unknown>;
+    expect(duplicateBody).toEqual(createdBody);
+    expect(waitlist.size).toBe(1);
+    expect(waitlist.get("lead@example.com")?.studio_name).toBe("Studio Nail Modena");
+  });
+
+  it("blocca bot honeypot, valida input malevoli e supporta cancellazione GDPR Art. 17 + retention 12 mesi", async () => {
+    const { db, waitlist, auditLogs } = createMockDb({
+      waitlist: [
+        {
+          id: "lead-old-pending",
+          email: "vecchia@example.com",
+          studio_name: "Studio Vecchio",
+          category: "lash",
+          instagram_handle: null,
+          whatsapp_phone: null,
+          notes: null,
+          status: "pending",
+          created_at: "2024-01-10 08:00:00",
+        },
+        {
+          id: "lead-recent-invited",
+          email: "invitata@example.com",
+          studio_name: "Studio Invitato",
+          category: "lash",
+          instagram_handle: null,
+          whatsapp_phone: null,
+          notes: null,
+          status: "invited",
+          created_at: "2024-01-10 08:00:00",
+        },
+        {
+          id: "lead-fresh-pending",
+          email: "recente@example.com",
+          studio_name: "Studio Recente",
+          category: "nail",
+          instagram_handle: null,
+          whatsapp_phone: null,
+          notes: null,
+          status: "pending",
+          created_at: "2026-12-20 10:00:00",
+        },
+      ],
+    });
+    const env = {
+      DB: db,
+      PLATFORM_ADMIN_SECRET: "super-secret-admin-test-key-32-chars!!",
+    } as AppBindings;
+
+    // SEC-LP-02: Honeypot restituisce 200 OK fittizio, logga audit senza salvare in waitlist
+    const honeypotRes = await app.request(
+      "http://localhost/api/waitlist",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "bot@spam.example",
+          studioName: "Bot Studio",
+          privacy_accepted: true,
+          website_url: "https://spam.example",
+        }),
+      },
+      env
+    );
+    expect(honeypotRes.status).toBe(200);
+    expect(waitlist.has("bot@spam.example")).toBe(false);
+    expect(auditLogs.some((l) => l.event_type === "waitlist_honeypot_triggered")).toBe(true);
+
+    // SEC-LP-02: Validazione stretta su IG handle, email con spazi e telefono invalido
+    const badIg = await app.request(
+      "http://localhost/api/waitlist",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "ok@example.com",
+          studioName: "Studio Ok",
+          instagramHandle: "https://evil.example/payload",
+          privacy_accepted: true,
+        }),
+      },
+      env
+    );
+    expect(badIg.status).toBe(400);
+
+    const badEmailSpace = await app.request(
+      "http://localhost/api/waitlist",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "bad email@test.it",
+          studioName: "Studio Ok",
+          privacy_accepted: true,
+        }),
+      },
+      env
+    );
+    expect(badEmailSpace.status).toBe(400);
+
+    const badPhone = await app.request(
+      "http://localhost/api/waitlist",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "ok@example.com",
+          studioName: "Studio Ok",
+          whatsappPhone: "123",
+          privacy_accepted: true,
+        }),
+      },
+      env
+    );
+    expect(badPhone.status).toBe(400);
+
+    // SEC-LP-03: DELETE /api/admin/waitlist/:id protetto da auth admin
+    const unauthDel = await app.request(
+      "http://localhost/api/admin/waitlist/lead-fresh-pending",
+      { method: "DELETE" },
+      env
+    );
+    expect(unauthDel.status).toBe(401);
+
+    const adminLoginRes = await app.request(
+      "http://localhost/api/admin/login",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ secret: env.PLATFORM_ADMIN_SECRET }),
+      },
+      env
+    );
+    expect(adminLoginRes.status).toBe(200);
+    const setCookie = adminLoginRes.headers.get("set-cookie") || "";
+    const cookiePair = setCookie.split(";")[0];
+
+    const authDel = await app.request(
+      "http://localhost/api/admin/waitlist/lead-fresh-pending",
+      {
+        method: "DELETE",
+        headers: { Cookie: cookiePair },
+      },
+      env
+    );
+    expect(authDel.status).toBe(200);
+    expect(waitlist.has("recente@example.com")).toBe(false);
+    expect(auditLogs.some((l) => l.event_type === "admin_waitlist_deleted")).toBe(true);
+
+    // SEC-LP-03: Retention automatica 12 mesi rimuove solo pending/archived scaduti
+    const retentionSummary = await runGdprRetentionCleanup(
+      env,
+      new Date("2026-12-29T12:00:00Z")
+    );
+    expect(retentionSummary.expiredWaitlistLeadsDeleted).toBe(1);
+    expect(waitlist.has("vecchia@example.com")).toBe(false);
+    expect(waitlist.has("invitata@example.com")).toBe(true);
   });
 });

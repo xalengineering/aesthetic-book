@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Plus, Trash2, ShieldCheck, MessageSquare } from "lucide-react";
 import { apiFetch, formatEuro } from "../lib/api";
 import type { FinanceEntry, PilotDashboardMetrics } from "../../shared/types";
-import { PageHeader } from "../components/ui";
+import { PageHeader, Tag } from "../components/ui";
 
 export default function FinancePage() {
   const [period, setPeriod] = useState(() => new Date().toISOString().slice(0, 7));
@@ -30,12 +30,15 @@ export default function FinancePage() {
     e.preventDefault();
     const euros = parseFloat(amountEur.replace(",", "."));
     if (!euros || euros <= 0) return;
+    const currentYm = new Date().toISOString().slice(0, 7);
+    const occurredOn = period === currentYm ? new Date().toISOString().slice(0, 10) : `${period}-01`;
     await apiFetch("/api/finance", {
       method: "POST",
       body: JSON.stringify({
         entry_type: entryType,
         amount_cents: Math.round(euros * 100),
         category,
+        occurred_on: occurredOn,
         note,
       }),
     });
@@ -218,7 +221,10 @@ export default function FinancePage() {
         {entries.map((e) => (
           <div key={e.id} className="p-3.5 flex items-center justify-between text-xs">
             <div>
-              <p className="font-semibold text-ink">{e.category}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-semibold text-ink">{e.category}</p>
+                {e.appointment_id && <Tag tone="neutral">Da agenda</Tag>}
+              </div>
               <p className="text-muted">
                 {e.occurred_on} {e.note ? `· ${e.note}` : ""}
               </p>

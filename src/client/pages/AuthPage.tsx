@@ -8,11 +8,17 @@ interface Props {
   onAuthenticated: (studio: Studio) => void;
 }
 
-export default function AuthPage({ onAuthenticated }: Props) {
-  const [searchParams] = useSearchParams();
-  const inviteParam = (searchParams.get("invite") || "").trim().toUpperCase();
+const INVITE_CODE_REGEX = /^[A-Z0-9_-]{3,40}$/i;
 
-  const [mode, setMode] = useState<"login" | "register">(inviteParam ? "register" : "login");
+export default function AuthPage({ onAuthenticated }: Props) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawInvite = (searchParams.get("invite") || "").trim();
+  const inviteParam = INVITE_CODE_REGEX.test(rawInvite) ? rawInvite.toUpperCase() : "";
+  const modeParam = searchParams.get("mode");
+
+  const [mode, setMode] = useState<"login" | "register">(
+    inviteParam || modeParam === "register" ? "register" : "login"
+  );
   const [registrationMode, setRegistrationMode] = useState<"invite_only" | "open">("invite_only");
   const [registerView, setRegisterView] = useState<"invite" | "waitlist">("invite");
 
@@ -40,8 +46,14 @@ export default function AuthPage({ onAuthenticated }: Props) {
       setMode("register");
       setRegisterView("invite");
       setInviteCode(inviteParam);
+    } else if (modeParam === "register") {
+      setMode("register");
     }
-  }, [inviteParam]);
+    // SEC-LP-04: Scrubbing immediato dei parametri ?invite= / ?mode= dalla URL
+    if (searchParams.has("invite") || searchParams.has("mode")) {
+      setSearchParams({}, { replace: true });
+    }
+  }, [inviteParam, modeParam, searchParams, setSearchParams]);
 
   function switchMode(nextMode: "login" | "register") {
     setMode(nextMode);
@@ -73,7 +85,6 @@ export default function AuthPage({ onAuthenticated }: Props) {
       if (registrationMode === "invite_only" && registerView === "waitlist") {
         const res = await apiFetch<{
           ok: boolean;
-          alreadyRegistered: boolean;
           message: string;
         }>("/api/waitlist", {
           method: "POST",
@@ -329,8 +340,11 @@ export default function AuthPage({ onAuthenticated }: Props) {
                   : "Attiva il tuo studio pilota"}
           </button>
         </form>
-        <div className="mt-5 pt-4 border-t border-line text-center">
-          <Link to="/privacy" className="text-xs text-muted hover:text-primary underline">
+        <div className="mt-5 pt-4 border-t border-line flex items-center justify-between text-xs">
+          <Link to="/" className="text-muted hover:text-primary underline">
+            Torna alla home
+          </Link>
+          <Link to="/privacy" className="text-muted hover:text-primary underline">
             Privacy Policy
           </Link>
         </div>

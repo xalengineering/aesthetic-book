@@ -67,8 +67,9 @@ export default function PrivacyPolicyPage() {
                 <p className="font-semibold text-ink">Cos'è Aesthetic-Book</p>
                 <p>
                   Gestionale web/PWA per professioniste beauty (lashmaker, onicotecniche, centri
-                  estetici): agenda, promemoria anti-buca WhatsApp, schede tecniche e assistente AI
-                  sui messaggi Instagram.
+                  estetici) che include <strong>Aesthetic Planner</strong>, il sistema integrato di
+                  agenda, promemoria anti-buca WhatsApp, schede tecniche e assistente AI sui
+                  messaggi Instagram.
                 </p>
               </div>
               <div>
@@ -117,8 +118,10 @@ export default function PrivacyPolicyPage() {
               1. Chi tratta i dati: Titolare e Responsabile del Trattamento
             </h2>
             <p>
-              <strong>Aesthetic-Book</strong> è una piattaforma B2B dedicata alle professioniste
-              del settore beauty. La distinzione dei ruoli ai sensi del GDPR è fondamentale:
+              <strong>Aesthetic-Book</strong> (che opera anche il sistema integrato di agenda e
+              promemoria WhatsApp <strong>Aesthetic Planner</strong>) è una piattaforma B2B dedicata
+              alle professioniste del settore beauty. La distinzione dei ruoli ai sensi del GDPR è
+              fondamentale:
             </p>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
@@ -428,6 +431,15 @@ export default function PrivacyPolicyPage() {
                   </tr>
                   <tr>
                     <td className="p-2 border border-line">
+                      Richieste in Lista d'attesa Beta Privata
+                    </td>
+                    <td className="p-2 border border-line">
+                      <strong>12 mesi</strong> dall'invio della richiesta, poi cancellazione
+                      automatica (salva cancellazione anticipata Art. 17)
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="p-2 border border-line">
                       Account Studio ed entrate/uscite personali
                     </td>
                     <td className="p-2 border border-line">
@@ -575,10 +587,14 @@ export default function PrivacyPolicyPage() {
             </h2>
             <p>
               La presente informativa è regolata dalla legge italiana e dal Regolamento (UE)
-              2016/679. Per richieste di esercizio diritti o segnalazioni privacy durante la fase
-              pilota, le clienti possono rivolgersi direttamente al proprio studio di riferimento,
-              mentre le professioniste possono utilizzare gli strumenti di esportazione/cancellazione
-              presenti nella sezione <em>Studio</em> o contattare il referente tecnico del pilota.
+              2016/679. Per richieste informative sulla piattaforma, sulla lista d&apos;attesa o per
+              l&apos;esercizio dei diritti privacy puoi scrivere a{" "}
+              <a href="mailto:info@aesthetic-book.com" className="text-primary underline font-medium">
+                info@aesthetic-book.com
+              </a>
+              . Le clienti finali possono rivolgersi direttamente al proprio studio di riferimento,
+              mentre le professioniste possono inoltre utilizzare gli strumenti di
+              esportazione/cancellazione presenti nella sezione <em>Studio</em>.
             </p>
             <p className="text-xs text-muted bg-canvas rounded-card p-3 border border-line">
               <strong>Disclaimer informativo:</strong> questo documento descrive fedelmente le
