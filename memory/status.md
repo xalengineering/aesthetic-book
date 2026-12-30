@@ -7,7 +7,6 @@
 1. Verifica post-deploy su `https://aesthetic-book.com` dopo il push su `main` (header mobile, form `#lista-attesa`, console/CSP) e riconciliazione dei 26 appuntamenti passati di dicembre su `/finance`.
 2. Configurazione alias `info@aesthetic-book.com` su **Cloudflare Email Routing** + verifica email `wiixale@gmail.com` su Meta Developers per abilitare **Live Mode** su `aesthetic_messaggi` (`1858340451862424`) e invio richiesta Display Name **`Aesthetic Planner`**.
 3. Completamento ultimi dettagli studio pilota `Lashesmakerkia_sassuolo` (`owner_alert_whatsapp`, **Notifiche Push PWA**, test live **Nina** + configurazione/App Review Instagram `IG_*`).
-4. Aggiornamento opzionale CLI `cf` (`package.json`).
 
 ---
 
@@ -15,10 +14,11 @@
 - **Milestone 0, 1, 2 & Compliance / Security (LIVE su `https://aesthetic-book.com`):**
   - Piattaforma multi-tenant su D1 EU (`aesthetic-book-db`) + R2 EU (`aesthetic-book-photos`), Auth `SHA-256`/`__Host-ab_session`, Calendario multi-trattamento (`0008`), Schede tecniche GDPR Art. 9, Cron WhatsApp (`0 * * * *`, cap 100/mese), Nina AI (`@google/genai`), Cybersecurity Wave 1 & 2, Restyling "Soft Beauty" ([`DESIGN.md`](../DESIGN.md)).
   - Meta Business Portfolio **`Aesthetic-Book` (`1405483724788231`)** verificato (`compliant`), dominio `aesthetic-book.com` verificato, Meta App **`aesthetic_messaggi` (`1858340451862424`)** ora sotto proprietà Admin `wiixale@gmail.com`, e-SIM `+393534369059` (`WA_PHONE_NUMBER_ID: 1415722298300563`) live.
-- **2026-12-30 — `PRODUCT.md`, Impeccable Critique & Polish `LandingPage.tsx`:**
+- **2026-12-30 — `PRODUCT.md`, Impeccable Critique & Polish `LandingPage.tsx` + Manutenzione `cf 1.4.0` / `hono`:**
   - Creati [`PRODUCT.md`](../PRODUCT.md) e [`.impeccable/config.json`](../.impeccable/config.json) (`buildPath: "comp"`).
   - Risolti tutti i 16 punti emersi da `/impeccable critique` e `/impeccable polish` su [`LandingPage.tsx`](../src/client/pages/LandingPage.tsx), [`PhoneInput.tsx`](../src/client/components/ui/PhoneInput.tsx), [`Field.tsx`](../src/client/components/ui/Field.tsx), [`phone.ts`](../src/shared/phone.ts), [`index.css`](../src/client/index.css) e [`src/server/index.ts`](../src/server/index.ts) (header mobile 375px, anteprima WhatsApp statica, validazione inline, honeypot neutrale `ab_hp_ref`, `sessionStorage` draft + `/privacy` in nuova scheda, card di conferma post-invio, `measure align` 0 finding su 177 elementi).
-  - **Verifiche locali verdi:** `npm run typecheck` (0 errori), `npm test` (**72/72 test verdi su 16/16 file**), `cf build` e `cf deploy --dry-run` confermati dall'utente.
+  - Aggiornata suite `cf` CLI (globale PowerShell e progetto) a **`1.4.0`**, allineato `hono` a **`^4.13.28`** (`0` vulnerabilità `npm audit`, `0` warning `install-scripts`) e tracciati `.agent/` + `.agents/hooks.json`.
+  - **Verifiche locali verdi:** `npm run typecheck` (0 errori), `npm test` (**72/72 test verdi su 16/16 file**), `cf build` (`1.4.0`) e `cf deploy --prebuilt --no-provision --dry-run --profile aesthetic-book`.
 - **2026-12-29 — Landing Page "Soft Beauty", Sub-Brand "Aesthetic Planner", Hardening `SEC-LP-01..06` & Fix Bug `/finance` (`8bc7571`):**
   - Creata [`LandingPage.tsx`](../src/client/pages/LandingPage.tsx) su `/` con sub-brand esplicito **`Aesthetic Planner`**, 5 pilastri rivisti da Trello *Commerciale*, anteprima chat WhatsApp in codice, FAQ, form `#lista-attesa` (`POST /api/waitlist`) e footer `info@aesthetic-book.com`; aggiornato [`index.html`](../index.html).
   - Aggiornati [`App.tsx`](../src/client/App.tsx) (`/` pubblico + `/login` + `ab_session_hint` zero-PII `SEC-LP-05`), [`AuthPage.tsx`](../src/client/pages/AuthPage.tsx) (scrubbing `?invite=` `SEC-LP-04`), [`AdminPage.tsx`](../src/client/pages/AdminPage.tsx) (`/login?invite=` + bottone *Elimina* Art. 17), [`PrivacyPolicyPage.tsx`](../src/client/pages/PrivacyPolicyPage.tsx) e [`docs/07-gdpr-ropa-e-compliance.md`](../docs/07-gdpr-ropa-e-compliance.md).
