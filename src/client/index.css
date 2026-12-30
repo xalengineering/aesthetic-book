@@ -41,6 +41,18 @@
 @layer base {
   html {
     background: var(--color-canvas);
+    scroll-padding-top: 5rem;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  summary::-webkit-details-marker {
+    display: none;
   }
   body {
     font-family: var(--font-sans);

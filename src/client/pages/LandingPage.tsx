@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   ArrowRight,
@@ -34,9 +34,68 @@ interface Props {
   isAuthenticated: boolean;
 }
 
+const WAITLIST_DRAFT_KEY = "ab_waitlist_draft_v1";
 const WAITLIST_EMAIL_REGEX =
   /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 const WAITLIST_IG_REGEX = /^[a-zA-Z0-9._]{1,30}$/;
+
+type WaitlistFieldKey =
+  | "studioName"
+  | "email"
+  | "instagramHandle"
+  | "whatsappPhone"
+  | "notes"
+  | "privacyAccepted";
+
+type WaitlistFieldErrors = Partial<Record<WaitlistFieldKey, string>>;
+
+interface WaitlistDraft {
+  studioName?: string;
+  email?: string;
+  category?: "lash" | "nail" | "aesthetics";
+  whatsappPhone?: string;
+  instagramHandle?: string;
+  notes?: string;
+  showOptional?: boolean;
+}
+
+function normalizeInstagramHandle(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const withoutUrl = trimmed.replace(
+    /^https?:\/\/(?:www\.)?instagram\.com\//i,
+    ""
+  );
+  const firstSegment = withoutUrl.split(/[/?#]/)[0] || "";
+  return firstSegment.replace(/^@+/, "");
+}
+
+function readDraft(): WaitlistDraft {
+  try {
+    const raw = window.sessionStorage.getItem(WAITLIST_DRAFT_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as WaitlistDraft;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveDraft(draft: WaitlistDraft): void {
+  try {
+    window.sessionStorage.setItem(WAITLIST_DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // Ignore storage errors (e.g. private browsing)
+  }
+}
+
+function clearDraft(): void {
+  try {
+    window.sessionStorage.removeItem(WAITLIST_DRAFT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const PILLARS = [
   {
@@ -45,6 +104,7 @@ const PILLARS = [
     description:
       "Messaggi automatici su WhatsApp prima del trattamento con conferma o disdetta anticipata in un tocco, così puoi riempire subito gli orari che si liberano.",
     badge: null,
+    spanClass: "lg:col-span-3",
   },
   {
     icon: Link2,
@@ -52,13 +112,15 @@ const PILLARS = [
     description:
       "Le tue clienti scelgono trattamento singolo o abbinato e orario reale direttamente da Instagram o WhatsApp, senza scaricare nessuna applicazione.",
     badge: null,
+    spanClass: "lg:col-span-3",
   },
   {
     icon: Sparkles,
-    title: "Assistente AI \"Nina\" 24/7",
+    title: "Assistente AI \"Nina\" 24/7 con stop di sicurezza",
     description:
-      "Risponde alle domande frequenti su listino e disponibilità quando hai le mani occupate in cabina, lasciando sempre a te il controllo su allergie o richieste delicate.",
+      "Si presenta con chiarezza come assistente digitale e risponde su listino e disponibilità quando lavori. Su allergie, rossore agli occhi o contestazioni si ferma subito e ti avvisa.",
     badge: { label: "In attivazione Beta", tone: "warning" as const },
+    spanClass: "lg:col-span-2",
   },
   {
     icon: TrendingUp,
@@ -66,13 +128,15 @@ const PILLARS = [
     description:
       "Panoramica automatica di entrate da agenda, spese dello studio e appuntamenti salvati rispetto ai no-show (strumento gestionale interno non fiscale).",
     badge: null,
+    spanClass: "lg:col-span-2",
   },
   {
     icon: FileHeart,
     title: "Schede tecniche & Privacy GDPR in UE",
     description:
-      "Storico trattamenti, note di lavoro, consensi separati e foto prima/dopo custoditi su infrastruttura europea con accesso riservato al tuo studio.",
+      "Storico trattamenti, note sensibilità, consensi separati e foto prima/dopo custoditi su infrastruttura europea con accesso riservato al tuo studio.",
     badge: null,
+    spanClass: "lg:col-span-2",
   },
 ];
 
@@ -84,7 +148,7 @@ const PLANNER_STEPS = [
   },
   {
     step: "02",
-    title: "Aesthetic Planner invia il promemoria WhatsApp",
+    title: "Il promemoria parte su WhatsApp",
     text: "Nel rispetto del consenso della cliente, invia il riepilogo ufficiale con pulsanti rapidi di conferma o spostamento.",
   },
   {
@@ -115,11 +179,15 @@ const SPECIALTIES = [
 const FAQS = [
   {
     q: "Cos'è Aesthetic Planner e che legame ha con Aesthetic-Book?",
-    a: "Aesthetic Planner è il sistema ufficiale di agenda digitale e promemoria WhatsApp integrato in Aesthetic-Book (aesthetic-book.com). Le tue clienti vedono messaggi chiari e coerenti con lo studio, mentre tu gestisci tutto da un'unica piattaforma.",
+    a: "Aesthetic Planner è il modulo ufficiale di agenda digitale e promemoria WhatsApp integrato in Aesthetic-Book (aesthetic-book.com): le tue clienti ricevono messaggi chiari e coerenti, mentre tu gestisci tutto da un'unica app.",
   },
   {
     q: "Le mie clienti devono scaricare un'app o creare un account?",
     a: "No. Prenotano dal link in bio direttamente dal browser del telefono e ricevono eventuali promemoria o link di spostamento su WhatsApp.",
+  },
+  {
+    q: "Come si comporta l'assistente Nina su allergie o lamentele?",
+    a: "Nina si presenta sempre come assistente digitale (trasparenza AI) e gestisce domande di listino e disponibilità. Appena rileva sintomi fisici (es. rossore, bruciore, gonfiore, allergie) o contestazioni, interrompe le risposte automatiche e ti manda subito un avviso.",
   },
   {
     q: "Aesthetic-Book emette fatture elettroniche o scontrini fiscali?",
@@ -131,59 +199,134 @@ const FAQS = [
   },
   {
     q: "Come funziona la Beta Privata su invito?",
-    a: "Attiviamo nuovi studi gradualmente per seguire da vicino configurazione listino, orari e canali WhatsApp. L'iscrizione alla lista d'attesa è gratuita e senza impegno.",
+    a: "Attiviamo nuovi studi gradualmente per seguire da vicino configurazione listino, orari e canali WhatsApp. L'iscrizione alla lista d'attesa è gratuita e senza impegno (nessuna carta richiesta).",
   },
 ];
 
 export default function LandingPage({ isAuthenticated }: Props) {
-  const [studioName, setStudioName] = useState("");
-  const [email, setEmail] = useState("");
-  const [category, setCategory] = useState<"lash" | "nail" | "aesthetics">("lash");
-  const [whatsappPhone, setWhatsappPhone] = useState("");
-  const [instagramHandle, setInstagramHandle] = useState("");
-  const [notes, setNotes] = useState("");
-  const [websiteUrl, setWebsiteUrl] = useState("");
+  const initialDraft = readDraft();
+
+  const [studioName, setStudioName] = useState(initialDraft.studioName || "");
+  const [email, setEmail] = useState(initialDraft.email || "");
+  const [category, setCategory] = useState<"lash" | "nail" | "aesthetics">(
+    initialDraft.category || "lash"
+  );
+  const [whatsappPhone, setWhatsappPhone] = useState(initialDraft.whatsappPhone || "");
+  const [instagramHandle, setInstagramHandle] = useState(initialDraft.instagramHandle || "");
+  const [notes, setNotes] = useState(initialDraft.notes || "");
+  const [showOptional, setShowOptional] = useState(
+    Boolean(
+      initialDraft.showOptional ||
+        initialDraft.instagramHandle ||
+        initialDraft.whatsappPhone ||
+        initialDraft.notes
+    )
+  );
+  const [honeypotRef, setHoneypotRef] = useState("");
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<WaitlistFieldErrors>({});
+  const [submittedInfo, setSubmittedInfo] = useState<{
+    studioName: string;
+    email: string;
+    message: string;
+  } | null>(null);
+
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (submittedInfo) return;
+    if (!studioName && !email && !whatsappPhone && !instagramHandle && !notes) {
+      clearDraft();
+      return;
+    }
+    saveDraft({
+      studioName,
+      email,
+      category,
+      whatsappPhone,
+      instagramHandle,
+      notes,
+      showOptional,
+    });
+  }, [studioName, email, category, whatsappPhone, instagramHandle, notes, showOptional, submittedInfo]);
+
+  function clearFieldError(key: WaitlistFieldKey) {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function handleInstagramChange(raw: string) {
+    clearFieldError("instagramHandle");
+    if (/instagram\.com/i.test(raw)) {
+      setInstagramHandle(normalizeInstagramHandle(raw));
+      return;
+    }
+    setInstagramHandle(raw);
+  }
+
+  function handleResetForm() {
+    setSubmittedInfo(null);
+    setSubmitError(null);
+    setFieldErrors({});
+  }
 
   async function handleWaitlistSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
-    setSuccessMessage(null);
+    setSubmitError(null);
 
     const trimmedStudio = studioName.trim();
     const trimmedEmail = email.trim().toLowerCase();
-    const cleanedIg = instagramHandle.trim().replace(/^@+/, "");
+    const cleanedIg = normalizeInstagramHandle(instagramHandle);
     const trimmedNotes = notes.trim();
+    const nextErrors: WaitlistFieldErrors = {};
 
     if (trimmedStudio.length < 2 || trimmedStudio.length > 120) {
-      setError("Inserisci il nome del tuo studio (minimo 2 caratteri).");
-      return;
+      nextErrors.studioName = "Inserisci il nome del tuo studio (minimo 2 caratteri).";
     }
     if (!WAITLIST_EMAIL_REGEX.test(trimmedEmail) || trimmedEmail.length > 254) {
-      setError("Inserisci un indirizzo email valido.");
-      return;
+      nextErrors.email = "Inserisci un indirizzo email valido (es. nome@tuostudio.it).";
     }
     if (cleanedIg.length > 0 && !WAITLIST_IG_REGEX.test(cleanedIg)) {
-      setError("Username Instagram non valido (usa solo lettere, numeri, punti o underscore).");
-      return;
+      nextErrors.instagramHandle =
+        "Usa solo lo username Instagram (lettere, numeri, punti o underscore, max 30 caratteri).";
     }
     if (whatsappPhone.trim().length > 0) {
       const normalized = normalizePhoneE164(whatsappPhone);
       if (!normalized || !isValidPhoneE164(normalized)) {
-        setError("Numero WhatsApp non valido (es. +39 333 1234567).");
-        return;
+        nextErrors.whatsappPhone =
+          "Numero WhatsApp non valido (inserisci almeno 7 cifre dopo il prefisso, es. 333 1234567).";
       }
     }
     if (trimmedNotes.length > 400) {
-      setError("Le note possono contenere al massimo 400 caratteri.");
-      return;
+      nextErrors.notes = "Le note possono contenere al massimo 400 caratteri.";
     }
     if (!privacyAccepted) {
-      setError("Accetta l'informativa sulla privacy per inviare la richiesta.");
+      nextErrors.privacyAccepted =
+        "Accetta l'informativa sulla privacy per inviare la richiesta.";
+    }
+
+    setFieldErrors(nextErrors);
+    const errorKeys = Object.keys(nextErrors) as WaitlistFieldKey[];
+    if (errorKeys.length > 0) {
+      if (
+        (nextErrors.instagramHandle || nextErrors.whatsappPhone || nextErrors.notes) &&
+        !showOptional
+      ) {
+        setShowOptional(true);
+      }
+      requestAnimationFrame(() => {
+        const firstInvalid = formRef.current?.querySelector<HTMLElement>(
+          '[aria-invalid="true"]'
+        );
+        firstInvalid?.focus();
+      });
       return;
     }
 
@@ -203,7 +346,7 @@ export default function LandingPage({ isAuthenticated }: Props) {
           instagramHandle: cleanedIg || undefined,
           notes: trimmedNotes || undefined,
           privacy_accepted: true,
-          website_url: websiteUrl,
+          ab_hp_ref: honeypotRef,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -211,22 +354,42 @@ export default function LandingPage({ isAuthenticated }: Props) {
         error?: string;
       };
       if (!res.ok) {
-        throw new Error(data.error || "Impossibile inviare la richiesta al momento.");
+        if (res.status === 429) {
+          const retryAfter = res.headers.get("Retry-After");
+          const waitHint = retryAfter
+            ? ` Riprova tra circa ${Math.max(1, Math.ceil(Number(retryAfter) / 60))} min.`
+            : " Riprova più tardi.";
+          setSubmitError(`Troppe richieste inviate in poco tempo.${waitHint}`);
+          return;
+        }
+        setSubmitError(
+          data.error ||
+            "Non è stato possibile inviare la richiesta al momento. Riprova tra poco o scrivici a info@aesthetic-book.com."
+        );
+        return;
       }
 
-      setSuccessMessage(
-        data.message ||
-          "Richiesta ricevuta! Se il tuo studio non era già in lista, ti contatteremo appena sarà disponibile un invito."
-      );
+      clearDraft();
+      setSubmittedInfo({
+        studioName: trimmedStudio,
+        email: trimmedEmail,
+        message:
+          data.message ||
+          "Richiesta ricevuta! Se il tuo studio non era già in lista, ti contatteremo via email appena sarà disponibile un invito.",
+      });
       setStudioName("");
       setEmail("");
       setWhatsappPhone("");
       setInstagramHandle("");
       setNotes("");
-      setWebsiteUrl("");
+      setShowOptional(false);
+      setHoneypotRef("");
       setPrivacyAccepted(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Errore durante l'invio.");
+      setFieldErrors({});
+    } catch {
+      setSubmitError(
+        "Connessione assente o instabile. Controlla internet e riprova, oppure scrivici a info@aesthetic-book.com."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -234,22 +397,29 @@ export default function LandingPage({ isAuthenticated }: Props) {
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
+      <a
+        href="#top"
+        className="fixed left-4 top-4 z-50 -translate-y-24 rounded-button bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform focus:translate-y-0"
+      >
+        Salta al contenuto principale
+      </a>
+
       {/* Header sticky */}
-      <header className="sticky top-0 z-20 border-b border-line bg-card/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <a href="#top" className="flex min-w-0 items-center gap-2.5">
+      <header className="sticky top-0 z-20 border-b border-line bg-card/95 px-4 backdrop-blur-sm sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 py-3 sm:gap-3">
+          <a href="#top" className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <img
               src="/brand/logo-mark.webp"
               alt="Logo Aesthetic-Book"
-              width={40}
-              height={40}
-              className="h-10 w-10 shrink-0 rounded-xl object-contain"
+              width={44}
+              height={44}
+              className="h-9 w-9 shrink-0 rounded-xl object-contain sm:h-11 sm:w-11"
             />
             <div className="min-w-0">
-              <p className="truncate font-display text-lg font-semibold leading-tight text-ink">
+              <p className="truncate font-display text-base font-semibold leading-tight text-primary-strong sm:text-xl">
                 Aesthetic-Book
               </p>
-              <p className="truncate text-[11px] font-medium uppercase tracking-wider text-muted">
+              <p className="hidden truncate text-[11px] font-medium uppercase tracking-wider text-muted sm:block">
                 Aesthetic Planner · Beauty Management
               </p>
             </div>
@@ -259,29 +429,36 @@ export default function LandingPage({ isAuthenticated }: Props) {
             aria-label="Navigazione principale"
             className="hidden items-center gap-6 text-sm font-medium text-muted md:flex"
           >
-            <a href="#pilastri" className="transition hover:text-primary">
+            <a href="#pilastri" className="transition-colors hover:text-primary">
               Vantaggi
             </a>
-            <a href="#come-funziona" className="transition hover:text-primary">
-              Aesthetic Planner
+            <a href="#come-funziona" className="transition-colors hover:text-primary">
+              Come funziona
             </a>
-            <a href="#faq" className="transition hover:text-primary">
+            <a href="#faq" className="transition-colors hover:text-primary">
               FAQ
             </a>
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {isAuthenticated ? (
-              <Link to="/calendar" className={buttonClass("primary")}>
+              <Link to="/calendar" className={buttonClass("primary", "px-3 sm:px-4")}>
                 Vai alla tua Agenda
               </Link>
             ) : (
               <>
-                <Link to="/login" className={buttonClass("neutral")}>
+                <Link
+                  to="/login"
+                  className={buttonClass("neutral", "px-2.5 text-xs sm:px-4 sm:text-sm")}
+                >
                   Accedi
                 </Link>
-                <a href="#lista-attesa" className={buttonClass("primary")}>
-                  Lista d&apos;attesa
+                <a
+                  href="#lista-attesa"
+                  className={buttonClass("primary", "px-3 text-xs sm:px-4 sm:text-sm")}
+                >
+                  <span className="sm:hidden">Lista Beta</span>
+                  <span className="hidden sm:inline">Lista d&apos;attesa</span>
                 </a>
               </>
             )}
@@ -301,20 +478,36 @@ export default function LandingPage({ isAuthenticated }: Props) {
               </h1>
 
               <p className="max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-                Con <strong className="font-semibold text-ink">Aesthetic Planner</strong>, il
-                sistema di agenda e promemoria WhatsApp di Aesthetic-Book, riduci gli
-                appuntamenti saltati, ricevi prenotazioni dal link in bio senza far scaricare
-                alcuna app e tieni in ordine la giornata in cabina.
+                Riduci gli appuntamenti saltati con i promemoria WhatsApp di{" "}
+                <strong className="font-semibold text-ink">Aesthetic Planner</strong>, ricevi
+                prenotazioni dal link in bio senza far scaricare alcuna app e lascia che{" "}
+                <strong className="font-semibold text-ink">Nina</strong> gestisca le richieste
+                ripetitive quando lavori in cabina.
               </p>
 
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <a href="#lista-attesa" className={buttonClass("primary", "px-6")}>
-                  Richiedi invito Beta
-                  <ArrowRight className="h-4 w-4" />
-                </a>
-                <a href="#come-funziona" className={buttonClass("secondary", "px-6")}>
-                  Scopri Aesthetic Planner
-                </a>
+              <div className="space-y-2.5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  {isAuthenticated ? (
+                    <Link to="/calendar" className={buttonClass("primary", "px-6")}>
+                      Vai alla tua Agenda
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  ) : (
+                    <a href="#lista-attesa" className={buttonClass("primary", "px-6")}>
+                      Richiedi invito Beta
+                      <ArrowRight className="h-4 w-4" />
+                    </a>
+                  )}
+                  <a href="#come-funziona" className={buttonClass("secondary", "px-6")}>
+                    Come funziona
+                  </a>
+                </div>
+                {!isAuthenticated && (
+                  <p className="text-xs font-medium text-muted">
+                    Gratuito durante la Beta · nessuna carta richiesta · inviti graduali su
+                    approvazione.
+                  </p>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs font-medium text-muted">
@@ -333,39 +526,42 @@ export default function LandingPage({ isAuthenticated }: Props) {
               </div>
             </div>
 
-            {/* Anteprima UI Soft Beauty in codice */}
-            <div className="space-y-4 lg:col-span-6">
+            {/* Anteprima UI Soft Beauty illustrativa (non interattiva) */}
+            <div className="space-y-4 lg:col-span-6" aria-label="Esempio illustrativo di promemoria WhatsApp e agenda">
               <Card className="border-nude shadow-card">
-                <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                   <div className="flex items-center gap-2.5">
                     <div className="grid h-9 w-9 place-items-center rounded-full bg-whatsapp text-on-primary">
                       <MessageSquare className="h-4 w-4" />
                     </div>
                     <div>
                       <p className="text-sm font-semibold text-ink">Aesthetic Planner</p>
-                      <p className="text-[11px] text-muted">
-                        Servizio promemoria WhatsApp di Aesthetic-Book
+                      <p className="text-xs text-muted">
+                        Anteprima messaggio · esempio illustrativo
                       </p>
                     </div>
                   </div>
-                  <Tag tone="success">Messaggio ufficiale</Tag>
+                  <Tag tone="success">Promemoria</Tag>
                 </div>
 
-                <div className="mt-4 rounded-card border border-line bg-canvas p-4 space-y-3">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none mt-4 select-none space-y-3 rounded-xl bg-canvas p-4"
+                >
                   <p className="text-sm leading-relaxed text-ink">
                     Ciao Giulia, ti ricordiamo il tuo appuntamento per{" "}
                     <strong>Refill Extension Ciglia Volume</strong> domani alle{" "}
                     <strong>15:30</strong>. Puoi confermare o gestire l&apos;orario qui sotto:
                   </p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-button border border-success/30 bg-success-bg px-3 py-2 text-xs font-semibold text-success">
-                      <Check className="h-4 w-4" />
+                  <div className="flex flex-wrap gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success-bg px-3 py-1.5 text-xs font-medium text-success">
+                      <Check className="h-3.5 w-3.5" />
                       Conferma appuntamento
-                    </div>
-                    <div className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-button border border-line bg-card px-3 py-2 text-xs font-semibold text-ink">
-                      <CalendarClock className="h-4 w-4 text-primary" />
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-xs font-medium text-muted">
+                      <CalendarClock className="h-3.5 w-3.5 text-primary" />
                       Sposta o disdici
-                    </div>
+                    </span>
                   </div>
                 </div>
               </Card>
@@ -378,10 +574,10 @@ export default function LandingPage({ isAuthenticated }: Props) {
                       Agenda di oggi · Esempio studio
                     </p>
                   </div>
-                  <Tag tone="success">Confermato via WhatsApp</Tag>
+                  <Tag tone="info">Link in bio attivo</Tag>
                 </div>
                 <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                  <div className="rounded-card border border-line bg-canvas p-3">
+                  <div className="rounded-xl bg-canvas p-3">
                     <p className="text-xs font-medium text-muted">10:00 – 11:30</p>
                     <p className="mt-0.5 text-sm font-semibold text-ink">
                       Refill Ciglia Volume
@@ -391,14 +587,14 @@ export default function LandingPage({ isAuthenticated }: Props) {
                       Confermato · € 65
                     </p>
                   </div>
-                  <div className="rounded-card border border-line bg-canvas p-3">
+                  <div className="rounded-xl bg-canvas p-3">
                     <p className="text-xs font-medium text-muted">15:30 – 16:45</p>
                     <p className="mt-0.5 text-sm font-semibold text-ink">
                       Laminazione + Brow
                     </p>
                     <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary">
                       <Clock className="h-3.5 w-3.5" />
-                      Promemoria inviato
+                      Prenotato da link bio
                     </p>
                   </div>
                 </div>
@@ -408,26 +604,23 @@ export default function LandingPage({ isAuthenticated }: Props) {
         </section>
 
         {/* I 5 pilastri */}
-        <section id="pilastri" className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-16">
-          <div className="max-w-2xl space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Progettato per il lavoro reale in cabina
-            </p>
-            <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
-              I 5 pilastri del tuo studio sereno
-            </h2>
-            <p className="text-sm text-muted sm:text-base">
-              Meno chat disperse la sera, meno buchi improvvisi in agenda e più chiarezza sui
-              risultati del tuo lavoro.
-            </p>
-          </div>
+        <section id="pilastri" className="px-4 py-14 sm:px-6 sm:py-16">
+          <div className="mx-auto max-w-6xl">
+            <div className="max-w-2xl space-y-2">
+              <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
+                I 5 pilastri del tuo studio sereno
+              </h2>
+              <p className="text-sm text-muted sm:text-base">
+                Meno chat disperse la sera, meno buchi improvvisi in agenda e più chiarezza sui
+                risultati del tuo lavoro in cabina.
+              </p>
+            </div>
 
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {PILLARS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Card key={item.title} className="flex flex-col justify-between gap-4">
-                  <div className="space-y-3">
+            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+              {PILLARS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Card key={item.title} className={`flex flex-col gap-3 ${item.spanClass}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="grid h-10 w-10 place-items-center rounded-card bg-blush text-primary">
                         <Icon className="h-5 w-5" />
@@ -436,29 +629,27 @@ export default function LandingPage({ isAuthenticated }: Props) {
                     </div>
                     <h3 className="text-base font-semibold text-ink">{item.title}</h3>
                     <p className="text-sm leading-relaxed text-muted">{item.description}</p>
-                  </div>
-                </Card>
-              );
-            })}
+                  </Card>
+                );
+              })}
+            </div>
           </div>
         </section>
 
-        {/* Sezione Aesthetic Planner */}
+        {/* Sezione Come funziona */}
         <section
           id="come-funziona"
           className="border-y border-line bg-blush/55 px-4 py-14 sm:px-6 sm:py-16"
         >
           <div className="mx-auto max-w-6xl space-y-8">
             <div className="max-w-3xl space-y-2">
-              <Tag tone="primary">Aesthetic Planner</Tag>
+              <Tag tone="primary">Flusso quotidiano</Tag>
               <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
-                Come funziona Aesthetic Planner
+                Come funziona Aesthetic Planner dentro Aesthetic-Book
               </h2>
               <p className="text-sm leading-relaxed text-muted sm:text-base">
-                <strong className="font-semibold text-ink">Aesthetic Planner</strong> è il
-                sistema di agenda digitale e promemoria WhatsApp integrato nella piattaforma{" "}
-                <strong className="font-semibold text-ink">Aesthetic-Book</strong>: accompagna
-                ogni appuntamento dalla prenotazione fino al riepilogo in studio.
+                Ogni appuntamento passa in modo naturale dal link in bio fino al promemoria
+                WhatsApp e al riepilogo interno a fine trattamento, senza app da far scaricare.
               </p>
             </div>
 
@@ -477,50 +668,68 @@ export default function LandingPage({ isAuthenticated }: Props) {
         </section>
 
         {/* Specialità & Prova sociale anonima */}
-        <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-16 space-y-8">
-          <div className="grid gap-4 md:grid-cols-3">
-            {SPECIALTIES.map((spec) => (
-              <Card key={spec.title} className="space-y-2">
-                <h3 className="font-display text-lg font-semibold text-ink">{spec.title}</h3>
-                <p className="text-sm leading-relaxed text-muted">{spec.description}</p>
-              </Card>
-            ))}
-          </div>
-
-          <Card className="border-nude bg-blush/60">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3">
-                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-card bg-card text-primary border border-line">
-                  <MapPin className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-ink">
-                    Progettato insieme a professioniste beauty in Italia — pilota operativo attivo
-                    in Emilia-Romagna
-                  </p>
-                  <p className="text-xs text-muted mt-0.5">
-                    Ogni funzione nasce dal lavoro quotidiano su agenda reale, refill e gestione
-                    delle disdette.
-                  </p>
-                </div>
-              </div>
-              <a href="#lista-attesa" className={buttonClass("secondary")}>
-                Unisciti al pilota
-              </a>
+        <section className="px-4 py-14 sm:px-6 sm:py-16">
+          <div className="mx-auto max-w-6xl space-y-8">
+            <div className="max-w-2xl space-y-2">
+              <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
+                Pensato per il tuo tipo di studio
+              </h2>
+              <p className="text-sm text-muted sm:text-base">
+                Schede tecniche modulari e durate abbinate che si adattano a chi lavora da sola
+                su appuntamento.
+              </p>
             </div>
-          </Card>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              {SPECIALTIES.map((spec) => (
+                <Card key={spec.title} className="space-y-2">
+                  <h3 className="font-display text-lg font-semibold text-ink">{spec.title}</h3>
+                  <p className="text-sm leading-relaxed text-muted">{spec.description}</p>
+                </Card>
+              ))}
+            </div>
+
+            <Card className="border-nude bg-blush/60">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-card border border-line bg-card text-primary">
+                    <MapPin className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-ink">
+                      Progettato insieme a professioniste beauty in Italia — pilota operativo attivo
+                      in Emilia-Romagna
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      Ogni funzione nasce dal lavoro quotidiano su agenda reale, refill e gestione
+                      delle disdette.
+                    </p>
+                  </div>
+                </div>
+                {isAuthenticated ? (
+                  <Link to="/calendar" className={buttonClass("secondary")}>
+                    Apri la tua Agenda
+                  </Link>
+                ) : (
+                  <a href="#lista-attesa" className={buttonClass("secondary")}>
+                    Unisciti al pilota
+                  </a>
+                )}
+              </div>
+            </Card>
+          </div>
         </section>
 
         {/* FAQ */}
         <section id="faq" className="border-t border-line bg-card/60 px-4 py-14 sm:px-6 sm:py-16">
           <div className="mx-auto max-w-3xl space-y-6">
             <div className="space-y-1.5 text-center">
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                Domande frequenti
-              </p>
               <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
-                Chiarimenti su Aesthetic-Book e Aesthetic Planner
+                Domande frequenti
               </h2>
+              <p className="text-sm text-muted">
+                Chiarimenti su agenda, promemoria, assistente AI e privacy.
+              </p>
             </div>
 
             <div className="space-y-3">
@@ -529,7 +738,7 @@ export default function LandingPage({ isAuthenticated }: Props) {
                   key={item.q}
                   className="group rounded-card border border-line bg-card px-5 py-4 shadow-card"
                 >
-                  <summary className="flex min-h-11 list-none items-center justify-between gap-3 text-sm font-semibold text-ink sm:text-base">
+                  <summary className="flex min-h-11 list-none items-center justify-between gap-3 text-sm font-semibold text-ink transition-colors hover:text-primary sm:text-base">
                     <span>{item.q}</span>
                     <ChevronDown className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
                   </summary>
@@ -548,74 +757,159 @@ export default function LandingPage({ isAuthenticated }: Props) {
           className="border-t border-line bg-gradient-to-b from-canvas to-blush/50 px-4 py-14 sm:px-6 sm:py-16"
         >
           <div className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-5">
+            <div className="order-last space-y-4 lg:order-none lg:col-span-5">
               <Tag tone="primary">Beta Privata su Invito</Tag>
               <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
-                Richiedi l&apos;accesso per il tuo studio
+                {isAuthenticated
+                  ? "Il tuo studio è già attivo"
+                  : "Richiedi l'accesso per il tuo studio"}
               </h2>
               <p className="text-sm leading-relaxed text-muted">
-                Durante la Beta Privata attiviamo gli studi su invito per configurare insieme
-                listino, regole di prenotazione e promemoria{" "}
-                <strong className="font-semibold text-ink">Aesthetic Planner</strong>.
+                {isAuthenticated
+                  ? "Puoi gestire appuntamenti, clienti e impostazioni direttamente dalla tua agenda."
+                  : "Gratuito durante la Beta e senza carta richiesta: attiviamo gli studi su invito per configurare insieme listino, regole di prenotazione e promemoria WhatsApp."}
               </p>
 
               <Card className="space-y-2.5 bg-card">
                 <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-                  Hai già ricevuto un codice invito?
+                  {isAuthenticated ? "Accesso rapido" : "Hai già ricevuto un codice invito?"}
                 </p>
                 <p className="text-xs leading-relaxed text-muted">
-                  Se hai già il tuo codice di attivazione Beta puoi registrare subito il tuo studio
-                  oppure accedere alla tua agenda.
+                  {isAuthenticated
+                    ? "Torna subito alla schermata operativa del tuo studio."
+                    : "Se hai già il tuo codice di attivazione Beta puoi registrare subito il tuo studio oppure accedere alla tua agenda."}
                 </p>
                 <div className="pt-1">
-                  <Link to="/login?mode=register" className={buttonClass("secondary")}>
-                    Attiva il tuo studio con invito
-                  </Link>
+                  {isAuthenticated ? (
+                    <Link to="/calendar" className={buttonClass("secondary")}>
+                      Vai alla tua Agenda
+                    </Link>
+                  ) : (
+                    <Link to="/login?mode=register" className={buttonClass("secondary")}>
+                      Attiva il tuo studio con invito
+                    </Link>
+                  )}
                 </div>
               </Card>
             </div>
 
-            <Card className="lg:col-span-7 border-nude">
-              <form onSubmit={handleWaitlistSubmit} className="space-y-4" noValidate>
-                {/* SEC-LP-02: Honeypot cookie-free nascosto agli utenti reali */}
-                <div className="sr-only" aria-hidden="true">
-                  <label htmlFor="website_url">Sito web</label>
-                  <input
-                    id="website_url"
-                    name="website_url"
-                    type="text"
-                    tabIndex={-1}
-                    autoComplete="off"
-                    value={websiteUrl}
-                    onChange={(e) => setWebsiteUrl(e.target.value)}
-                  />
+            {isAuthenticated ? (
+              <Card className="flex flex-col justify-center gap-4 border-nude lg:col-span-7">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-success-bg text-success">
+                    <CheckCircle2 className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-semibold text-ink">
+                      Sei già connessa al tuo studio
+                    </h3>
+                    <p className="text-sm text-muted">
+                      Non devi iscriverti alla lista d&apos;attesa. Puoi tornare subito alla
+                      tua agenda per gestire gli appuntamenti di oggi.
+                    </p>
+                  </div>
                 </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <TextField
-                    label="Nome del tuo studio"
-                    required
-                    minLength={2}
-                    maxLength={120}
-                    placeholder="Es. Studio Ciglia Giulia"
-                    value={studioName}
-                    onChange={(e) => setStudioName(e.target.value)}
-                  />
-                  <TextField
-                    label="Email"
-                    type="email"
-                    required
-                    maxLength={254}
-                    placeholder="tuostudio@esempio.it"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
+                <div>
+                  <Link to="/calendar" className={buttonClass("primary")}>
+                    Vai alla tua Agenda
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
                 </div>
+              </Card>
+            ) : submittedInfo ? (
+              <Card
+                role="status"
+                aria-live="polite"
+                className="flex flex-col justify-center gap-4 border-nude lg:col-span-7"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-success-bg text-success">
+                    <CheckCircle2 className="h-6 w-6" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h3 className="font-display text-xl font-semibold text-ink">
+                      Richiesta ricevuta
+                    </h3>
+                    <p className="text-sm leading-relaxed text-ink">
+                      {submittedInfo.message}
+                    </p>
+                    <p className="text-xs leading-relaxed text-muted">
+                      Riferimento indicato:{" "}
+                      <strong className="font-semibold text-ink">
+                        {submittedInfo.studioName}
+                      </strong>{" "}
+                      ({submittedInfo.email}). Ti scriveremo via email appena si libera un
+                      posto in Beta.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <Button type="button" variant="secondary" onClick={handleResetForm}>
+                    Invia richiesta per un altro studio
+                  </Button>
+                </div>
+              </Card>
+            ) : (
+              <Card className="border-nude lg:col-span-7">
+                <form
+                  ref={formRef}
+                  onSubmit={handleWaitlistSubmit}
+                  className="space-y-4"
+                  noValidate
+                >
+                  {/* SEC-LP-02: Honeypot cookie-free neutrale anti-autofill */}
+                  <div className="sr-only" aria-hidden="true">
+                    <input
+                      id="ab_hp_ref"
+                      name="ab_hp_ref"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="new-password"
+                      value={honeypotRef}
+                      onChange={(e) => setHoneypotRef(e.target.value)}
+                    />
+                  </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                  <p className="text-xs text-muted">
+                    I campi contrassegnati con <span className="font-semibold text-ink">*</span>{" "}
+                    sono obbligatori.
+                  </p>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <TextField
+                      label="Nome del tuo studio *"
+                      required
+                      autoComplete="organization"
+                      minLength={2}
+                      maxLength={120}
+                      placeholder="Es. Studio Ciglia Giulia"
+                      value={studioName}
+                      error={fieldErrors.studioName}
+                      onChange={(e) => {
+                        clearFieldError("studioName");
+                        setStudioName(e.target.value);
+                      }}
+                    />
+                    <TextField
+                      label="Email *"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      required
+                      maxLength={254}
+                      placeholder="tuostudio@esempio.it"
+                      value={email}
+                      error={fieldErrors.email}
+                      onChange={(e) => {
+                        clearFieldError("email");
+                        setEmail(e.target.value);
+                      }}
+                    />
+                  </div>
+
                   <div className="grid gap-1.5">
                     <label htmlFor="waitlist-category" className="font-medium">
-                      Specialità principale
+                      Specialità principale *
                     </label>
                     <select
                       id="waitlist-category"
@@ -623,7 +917,7 @@ export default function LandingPage({ isAuthenticated }: Props) {
                       onChange={(e) =>
                         setCategory(e.target.value as "lash" | "nail" | "aesthetics")
                       }
-                      className="w-full min-h-[46px] rounded-input border border-field bg-card px-3 py-2.5 text-ink"
+                      className="min-h-[46px] w-full rounded-input border border-field bg-card px-3 py-2.5 text-ink"
                     >
                       <option value="lash">Lashmaker / Sopracciglia</option>
                       <option value="nail">Onicotecnica / Nail</option>
@@ -631,77 +925,139 @@ export default function LandingPage({ isAuthenticated }: Props) {
                     </select>
                   </div>
 
-                  <TextField
-                    label="Instagram studio (opzionale)"
-                    maxLength={31}
-                    placeholder="@tuostudio"
-                    value={instagramHandle}
-                    onChange={(e) => setInstagramHandle(e.target.value)}
-                  />
-                </div>
+                  <div className="border-y border-line py-2">
+                    <button
+                      type="button"
+                      aria-expanded={showOptional}
+                      aria-controls="waitlist-optional-fields"
+                      onClick={() => setShowOptional((prev) => !prev)}
+                      className="flex min-h-11 w-full items-center justify-between gap-2 text-left text-sm font-medium text-ink transition-colors hover:text-primary"
+                    >
+                      <span>Aggiungi Instagram, WhatsApp o città (opzionale)</span>
+                      <ChevronDown
+                        className={`h-4 w-4 shrink-0 text-muted transition-transform ${
+                          showOptional ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
 
-                <div className="grid gap-1.5">
-                  <label htmlFor="waitlist-phone" className="font-medium">
-                    Numero WhatsApp (opzionale)
-                  </label>
-                  <PhoneInput
-                    id="waitlist-phone"
-                    value={whatsappPhone}
-                    onChange={setWhatsappPhone}
-                    showHint={false}
-                  />
-                </div>
+                    {showOptional && (
+                      <div id="waitlist-optional-fields" className="mt-2 space-y-4 pb-2 pt-2">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <TextField
+                            label="Instagram studio"
+                            hint="Solo username, es. @tuostudio"
+                            maxLength={120}
+                            placeholder="@tuostudio"
+                            value={instagramHandle}
+                            error={fieldErrors.instagramHandle}
+                            onChange={(e) => handleInstagramChange(e.target.value)}
+                          />
 
-                <TextAreaField
-                  label="Note o città dello studio (opzionale)"
-                  rows={3}
-                  maxLength={400}
-                  placeholder="Es. Lavoro su appuntamento a Modena, vorrei ridurre le buche sui refill..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
+                          <div className="grid gap-1.5">
+                            <label htmlFor="waitlist-phone" className="font-medium">
+                              Numero WhatsApp
+                            </label>
+                            <PhoneInput
+                              id="waitlist-phone"
+                              value={whatsappPhone}
+                              error={fieldErrors.whatsappPhone}
+                              onChange={(val) => {
+                                clearFieldError("whatsappPhone");
+                                setWhatsappPhone(val);
+                              }}
+                              showHint
+                              autoComplete="tel"
+                            />
+                          </div>
+                        </div>
 
-                <label className="flex items-start gap-2.5 text-xs leading-relaxed text-muted">
-                  <input
-                    type="checkbox"
-                    required
-                    checked={privacyAccepted}
-                    onChange={(e) => setPrivacyAccepted(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-field text-primary"
-                  />
-                  <span>
-                    Ho letto l&apos;informativa nella{" "}
-                    <Link to="/privacy" className="font-medium text-primary underline">
-                      Privacy Policy
-                    </Link>{" "}
-                    e acconsento al trattamento dei dati per essere ricontattata in merito
-                    all&apos;invito Beta (conservazione massima 12 mesi).
-                  </span>
-                </label>
-
-                {error && (
-                  <div
-                    role="alert"
-                    className="rounded-card border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-xs font-medium text-danger"
-                  >
-                    {error}
+                        <TextAreaField
+                          label="Note o città dello studio"
+                          rows={3}
+                          maxLength={400}
+                          placeholder="Es. Lavoro su appuntamento a Modena, vorrei ridurre le buche sui refill..."
+                          value={notes}
+                          error={fieldErrors.notes}
+                          onChange={(e) => {
+                            clearFieldError("notes");
+                            setNotes(e.target.value);
+                          }}
+                        />
+                      </div>
+                    )}
                   </div>
-                )}
 
-                {successMessage && (
-                  <div
-                    aria-live="polite"
-                    className="rounded-card border border-success/30 bg-success-bg px-3.5 py-2.5 text-xs font-medium text-success"
-                  >
-                    {successMessage}
+                  <div className="space-y-1.5">
+                    <div className="flex min-h-11 items-start gap-3">
+                      <input
+                        id="waitlist-privacy"
+                        type="checkbox"
+                        required
+                        checked={privacyAccepted}
+                        aria-invalid={Boolean(fieldErrors.privacyAccepted) || undefined}
+                        aria-describedby={
+                          fieldErrors.privacyAccepted ? "waitlist-privacy-err" : undefined
+                        }
+                        onChange={(e) => {
+                          clearFieldError("privacyAccepted");
+                          setPrivacyAccepted(e.target.checked);
+                        }}
+                        className="mt-1 h-5 w-5 shrink-0 rounded border-field text-primary"
+                      />
+                      <p className="text-[13px] leading-relaxed text-muted">
+                        <label htmlFor="waitlist-privacy" className="cursor-pointer">
+                          Accetto il trattamento dei dati per essere ricontattata riguardo
+                          all&apos;invito Beta (conservazione massima 12 mesi) secondo la{" "}
+                        </label>
+                        <Link
+                          to="/privacy"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-primary underline"
+                        >
+                          Privacy Policy
+                          <span className="sr-only"> (si apre in una nuova scheda)</span>
+                        </Link>
+                        .
+                      </p>
+                    </div>
+                    {fieldErrors.privacyAccepted && (
+                      <small
+                        id="waitlist-privacy-err"
+                        role="alert"
+                        className="block text-xs text-danger"
+                      >
+                        {fieldErrors.privacyAccepted}
+                      </small>
+                    )}
+                    <p className="text-xs text-muted">
+                      Puoi chiedere la cancellazione dalla lista in qualsiasi momento scrivendo a{" "}
+                      <a
+                        href="mailto:info@aesthetic-book.com"
+                        className="font-medium text-primary underline"
+                      >
+                        info@aesthetic-book.com
+                      </a>
+                      .
+                    </p>
                   </div>
-                )}
 
-                <Button type="submit" disabled={submitting} className="w-full">
-                  {submitting ? "Invio in corso..." : "Invia richiesta in lista d'attesa"}
-                </Button>
-              </form>
-            </Card>
+                  {submitError && (
+                    <div
+                      role="alert"
+                      className="rounded-card border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-xs font-medium text-danger"
+                    >
+                      {submitError}
+                    </div>
+                  )}
+
+                  <Button type="submit" disabled={submitting} className="w-full">
+                    {submitting ? "Invio in corso..." : "Invia richiesta in lista d'attesa"}
+                  </Button>
+                </form>
+              </Card>
+            )}
           </div>
         </section>
       </main>
@@ -710,12 +1066,11 @@ export default function LandingPage({ isAuthenticated }: Props) {
       <footer className="border-t border-line bg-card px-4 py-8 sm:px-6">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
-            <p className="font-display text-base font-semibold text-ink">
+            <p className="font-display text-base font-semibold text-primary-strong">
               Aesthetic-Book · Aesthetic Planner
             </p>
             <p className="text-xs text-muted">
-              Aesthetic Planner è il sistema di agenda digitale e promemoria WhatsApp di
-              Aesthetic-Book.
+              Agenda digitale, link in bio e promemoria WhatsApp per professioniste beauty.
             </p>
             <p className="inline-flex items-center gap-1.5 text-xs text-muted">
               <Lock className="h-3.5 w-3.5 text-primary" />

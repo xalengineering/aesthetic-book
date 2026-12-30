@@ -399,6 +399,7 @@ app.post("/api/waitlist", async (c) => {
     notes?: string;
     privacy_accepted?: boolean;
     website_url?: string;
+    ab_hp_ref?: string;
   }>();
 
   const rawIp = c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for") || null;
@@ -414,8 +415,12 @@ app.post("/api/waitlist", async (c) => {
     return c.json({ error: "Troppe richieste inviate. Riprova più tardi." }, 429);
   }
 
-  // SEC-LP-02: Honeypot anti-bot cookie-free (risposta uniforme 200 OK senza scrivere su D1)
-  if (typeof body.website_url === "string" && body.website_url.trim().length > 0) {
+  // SEC-LP-02: Honeypot anti-bot cookie-free (ab_hp_ref + fallback legacy website_url)
+  const honeypotValue =
+    (typeof body.ab_hp_ref === "string" && body.ab_hp_ref.trim()) ||
+    (typeof body.website_url === "string" && body.website_url.trim()) ||
+    "";
+  if (honeypotValue.length > 0) {
     await logSecurityEvent(c.env.DB, {
       eventType: "waitlist_honeypot_triggered",
       ipAddress: rawIp,

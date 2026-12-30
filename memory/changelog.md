@@ -4,6 +4,17 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-12-30 — `PRODUCT.md`, Impeccable Critique & Polish `LandingPage.tsx`
+
+- **Contesto Prodotto (`init`):** creati [`PRODUCT.md`](../PRODUCT.md) e [`.impeccable/config.json`](../.impeccable/config.json) (`buildPath: "comp"`) fissando la gerarchia `Aesthetic-Book` / `Aesthetic Planner` / `Nina`, target lancio, pricing `TBD` ed evidenze pilota reali senza testimonianze inventate.
+- **Fix UX, Accessibilità & Hardening da Critique + Polish:**
+  - [`src/client/pages/LandingPage.tsx`](../src/client/pages/LandingPage.tsx): header mobile compatto (zero troncamenti a 375px), skip link senza layout shift (`translate-y`), anteprima WhatsApp esplicitamente statica (`aria-hidden`/`pointer-events-none`), griglia pilastri `lg:grid-cols-6` (2+3), `<h2>` aggiunto su Specialità, chiarezza su *Beta gratuita senza carta* e stop di sicurezza *Nina* su sintomi/allergie, form con errori inline e focus sul primo campo invalido, bozza in `sessionStorage` + `/privacy` in nuova scheda, checkbox privacy `h-5 w-5` separata dal link, opzionali richiudibili, card di conferma post-invio (`role="status"`), honeypot neutrale `ab_hp_ref` (`autoComplete="new-password"`), padding allineato con header (`measure align`: 0 finding su 177 elementi) e zero card annidate.
+  - [`src/client/components/ui/PhoneInput.tsx`](../src/client/components/ui/PhoneInput.tsx) & [`src/shared/phone.ts`](../src/shared/phone.ts): supporto `error` inline, `autoComplete="tel"`, mantenimento `+`/`00` e spazi durante la digitazione, euristica `39...` limitata a `+39`.
+  - [`src/client/components/ui/Field.tsx`](../src/client/components/ui/Field.tsx), [`src/client/index.css`](../src/client/index.css) & [`src/server/index.ts`](../src/server/index.ts): contrasto placeholder `text-muted`, `scroll-padding-top: 5rem`, `text-wrap: balance/pretty`, `summary::-webkit-details-marker { display: none; }`, honeypot `ab_hp_ref` (con fallback legacy `website_url`).
+- **Verifiche:** `npm run typecheck` (0 errori), `npm test` (**72/72 test verdi su 16/16 file**), `measure align` (0 finding su 177 elementi), `detect` (0 warning), test live locale + `cf build`/`cf deploy --dry-run` confermati dall'utente.
+
+---
+
 ## 2026-12-29 — Landing Page "Soft Beauty", Sub-Brand "Aesthetic Planner", Hardening `SEC-LP-01..06` & Fix Automatico `/finance`
 
 - **Posizionamento & Landing Page Pubblica (`/`):**

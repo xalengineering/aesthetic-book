@@ -15,6 +15,8 @@ export interface PhoneInputProps {
   id?: string;
   className?: string;
   showHint?: boolean;
+  error?: string;
+  autoComplete?: string;
 }
 
 export function PhoneInput({
@@ -25,6 +27,8 @@ export function PhoneInput({
   id,
   className,
   showHint = true,
+  error,
+  autoComplete = "tel",
 }: PhoneInputProps) {
   const [countryCode, setCountryCode] = useState<string>(() =>
     value ? splitPhoneE164(value, "+39").countryCode : "+39"
@@ -35,7 +39,18 @@ export function PhoneInput({
 
   useEffect(() => {
     if (!value) {
-      setNational("");
+      // Non azzerare mentre l'utente sta digitando un prefisso iniziale come "+" o "00"
+      setNational((prev) => {
+        const trimmed = prev.trim();
+        if (trimmed === "+" || trimmed === "0" || trimmed === "00") {
+          return prev;
+        }
+        return "";
+      });
+      return;
+    }
+    const currentNormalized = normalizePhoneE164(national, countryCode);
+    if (currentNormalized === value) {
       return;
     }
     const split = splitPhoneE164(value, countryCode);
@@ -55,9 +70,17 @@ export function PhoneInput({
   }
 
   function handleNationalChange(raw: string) {
-    const trimmed = raw.trim();
+    const sanitized = raw.replace(/[^\d+\s-]/g, "");
+    const trimmed = sanitized.trim();
     if (!trimmed) {
       setNational("");
+      onChange("");
+      return;
+    }
+
+    // Consenti digitazione progressiva di "+" o "00" senza cancellarli
+    if (trimmed === "+" || trimmed === "0" || trimmed === "00") {
+      setNational(trimmed);
       onChange("");
       return;
     }
@@ -66,16 +89,23 @@ export function PhoneInput({
     if (trimmed.startsWith("+") || trimmed.startsWith("00")) {
       const normalized = normalizePhoneE164(trimmed, countryCode);
       if (normalized) {
-        const split = splitPhoneE164(normalized, countryCode);
-        setCountryCode(split.countryCode);
-        setNational(split.nationalNumber);
+        if (isValidPhoneE164(normalized)) {
+          const split = splitPhoneE164(normalized, countryCode);
+          setCountryCode(split.countryCode);
+          setNational(split.nationalNumber);
+        } else {
+          setNational(sanitized);
+        }
         onChange(normalized);
         return;
       }
+      setNational(sanitized);
+      onChange("");
+      return;
     }
 
+    setNational(sanitized);
     const digitsOnly = trimmed.replace(/\D/g, "");
-    setNational(digitsOnly);
     if (!digitsOnly) {
       onChange("");
       return;
@@ -85,7 +115,10 @@ export function PhoneInput({
   }
 
   const normalizedPreview = value ? normalizePhoneE164(value, countryCode) : null;
-  const hasInvalid = Boolean(value && !isValidPhoneE164(normalizedPreview));
+  const hasInvalid = Boolean(error || (value && !isValidPhoneE164(normalizedPreview)));
+  const messageId = id ? `${id}-msg` : undefined;
+  const showsHint = showHint && !error && Boolean(normalizedPreview);
+  const describedBy = error || showsHint ? messageId : undefined;
 
   return (
     <div className={cx("space-y-1", className)}>
@@ -106,19 +139,29 @@ export function PhoneInput({
           id={id}
           type="tel"
           inputMode="tel"
+          autoComplete={autoComplete}
           required={required}
           value={national}
           onChange={(e) => handleNationalChange(e.target.value)}
           placeholder={placeholder}
           aria-invalid={hasInvalid || undefined}
+          aria-describedby={describedBy}
           className={cx(
-            "min-w-0 flex-1 min-h-[46px] rounded-input border bg-card px-3 py-2 text-sm text-ink placeholder:text-muted/70",
+            "min-w-0 flex-1 min-h-[46px] rounded-input border bg-card px-3 py-2 text-sm text-ink placeholder:text-muted",
             hasInvalid ? "border-danger" : "border-field"
           )}
         />
       </div>
-      {showHint && normalizedPreview && (
-        <p className={cx("text-[11px]", hasInvalid ? "text-danger" : "text-muted")}>
+      {error && (
+        <small id={messageId} role="alert" className="block text-xs text-danger">
+          {error}
+        </small>
+      )}
+      {showsHint && normalizedPreview && (
+        <p
+          id={messageId}
+          className={cx("text-[11px]", hasInvalid ? "text-danger" : "text-muted")}
+        >
           {hasInvalid
             ? `Numero incompleto (${normalizedPreview})`
             : `Formato salvato: ${normalizedPreview}`}

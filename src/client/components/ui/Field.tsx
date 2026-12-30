@@ -3,7 +3,7 @@ import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTML
 import { cx } from "./cx";
 
 const CONTROL =
-  "w-full min-h-[46px] rounded-input border border-field bg-card px-3 py-2.5 text-ink placeholder:text-muted/70 disabled:bg-neutral-bg disabled:text-muted";
+  "w-full min-h-[46px] rounded-input border border-field bg-card px-3 py-2.5 text-ink placeholder:text-muted disabled:bg-neutral-bg disabled:text-muted";
 
 interface FieldShellProps {
   label: string;

@@ -61,8 +61,11 @@ export function normalizePhoneE164(
     return intl ? `+${intl}` : null;
   }
 
+  const prefix = normalizeDefaultCode(defaultCountryCode);
+
   // Handle pasted Italian numbers with country prefix but without "+" (e.g. "393331234567" or "390536123456")
   if (
+    prefix === "+39" &&
     digitsOnly.startsWith("39") &&
     (digitsOnly.length === 11 || digitsOnly.length === 12) &&
     (digitsOnly[2] === "3" || digitsOnly[2] === "0")
@@ -70,7 +73,6 @@ export function normalizePhoneE164(
     return `+${digitsOnly}`;
   }
 
-  const prefix = normalizeDefaultCode(defaultCountryCode);
   return `${prefix}${digitsOnly}`;
 }
 
