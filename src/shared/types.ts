@@ -130,8 +130,13 @@ export interface TechnicalProfile {
   eye_map?: string; // es. Cat Eye, Doll Eye
   // Nail / Aesthetics preset
   nail_shape?: string;
+  nail_length?: string;
   gel_brand?: string;
+  cuticle_notes?: string;
   skin_type?: string;
+  treatment_protocol?: string;
+  products_used?: string;
+  skin_reactivity?: string;
   custom_notes?: string;
 }
 
@@ -173,6 +178,7 @@ export interface AppointmentRecord {
   client_id: string;
   client_name?: string;
   client_phone?: string | null;
+  client_has_allergies?: boolean;
   service_id: string | null;
   service_ids?: string[];
   service_name?: string | null;

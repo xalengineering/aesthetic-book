@@ -54,6 +54,11 @@
   summary::-webkit-details-marker {
     display: none;
   }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
   body {
     font-family: var(--font-sans);
     font-size: 15px;

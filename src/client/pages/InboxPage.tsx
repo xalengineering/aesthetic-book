@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   Bot,
   MessageCircle,
   PauseCircle,
@@ -13,9 +14,11 @@ import {
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import type { ConversationRecord, MessageRecord, Studio } from "../../shared/types";
+import { Button, Card, ConfirmDialog, EmptyState, Modal, PageHeader } from "../components/ui";
 
 interface Props {
   studio: Studio;
+  onEscalationCountChange?: (count: number) => void;
 }
 
 interface SimMessage {
@@ -39,8 +42,9 @@ function channelLabel(channel: string): string {
   return "Simulatore";
 }
 
-export default function InboxPage({ studio }: Props) {
-  const [tab, setTab] = useState<"inbox" | "simulator">("inbox");
+export default function InboxPage({ studio, onEscalationCountChange }: Props) {
+  const [showSimulatorModal, setShowSimulatorModal] = useState(false);
+  const [mobileView, setMobileView] = useState<"list" | "thread">("list");
 
   // Inbox state
   const [conversations, setConversations] = useState<ConversationRecord[]>([]);
@@ -50,12 +54,16 @@ export default function InboxPage({ studio }: Props) {
   const [within24h, setWithin24h] = useState(true);
   const [replyText, setReplyText] = useState("");
   const [loadingInbox, setLoadingInbox] = useState(true);
+  const [loadingThread, setLoadingThread] = useState(false);
   const [inboxError, setInboxError] = useState<string | null>(null);
   const [sendingReply, setSendingReply] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmResumeAi, setConfirmResumeAi] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmClearSim, setConfirmClearSim] = useState(false);
   const [clearingSim, setClearingSim] = useState(false);
+  const threadEndRef = useRef<HTMLDivElement>(null);
+  const simEndRef = useRef<HTMLDivElement>(null);
 
   // Simulator state
   const [simUserId, setSimUserId] = useState(() => `sim-${Date.now()}`);
@@ -70,15 +78,20 @@ export default function InboxPage({ studio }: Props) {
     try {
       const res = await apiFetch<{ conversations: ConversationRecord[] }>("/api/inbox");
       setConversations(res.conversations);
+      const nextEscCount = res.conversations.filter(
+        (c) => c.ai_paused === 1 && Boolean(c.escalation_reason)
+      ).length;
+      onEscalationCountChange?.(nextEscCount);
+
       if (keepSelected && selectedId) {
         const stillExists = res.conversations.some((c) => c.id === selectedId);
         if (stillExists) {
-          await loadThread(selectedId);
+          await loadThread(selectedId, false);
           return;
         }
       }
       if (res.conversations.length > 0) {
-        await loadThread(res.conversations[0].id);
+        await loadThread(res.conversations[0].id, false);
       } else {
         setSelectedId(null);
         setSelectedConv(null);
@@ -91,9 +104,11 @@ export default function InboxPage({ studio }: Props) {
     }
   }
 
-  async function loadThread(convId: string) {
+  async function loadThread(convId: string, switchMobile = true) {
     setSelectedId(convId);
+    if (switchMobile) setMobileView("thread");
     setConfirmDeleteId(null);
+    setLoadingThread(true);
     try {
       const res = await apiFetch<{
         conversation: ConversationRecord;
@@ -105,6 +120,8 @@ export default function InboxPage({ studio }: Props) {
       setWithin24h(res.within24h);
     } catch (err) {
       setInboxError(err instanceof Error ? err.message : "Errore caricamento chat");
+    } finally {
+      setLoadingThread(false);
     }
   }
 
@@ -112,14 +129,37 @@ export default function InboxPage({ studio }: Props) {
     loadConversations(false);
   }, []);
 
-  async function handleToggleAi() {
+  useEffect(() => {
+    threadEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages, selectedId]);
+
+  useEffect(() => {
+    simEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [simMessages]);
+
+  async function executeToggleAi() {
     if (!selectedConv) return;
-    const nextPaused = selectedConv.ai_paused !== 1;
-    await apiFetch(`/api/inbox/${selectedConv.id}/toggle-ai`, {
-      method: "POST",
-      body: JSON.stringify({ paused: nextPaused }),
-    });
-    await loadConversations(true);
+    setInboxError(null);
+    try {
+      const nextPaused = selectedConv.ai_paused !== 1;
+      await apiFetch(`/api/inbox/${selectedConv.id}/toggle-ai`, {
+        method: "POST",
+        body: JSON.stringify({ paused: nextPaused }),
+      });
+      setConfirmResumeAi(false);
+      await loadConversations(true);
+    } catch (err) {
+      setInboxError(err instanceof Error ? err.message : "Impossibile cambiare stato AI.");
+    }
+  }
+
+  function handleToggleAiClick() {
+    if (!selectedConv) return;
+    if (selectedConv.ai_paused === 1 && Boolean(selectedConv.escalation_reason)) {
+      setConfirmResumeAi(true);
+      return;
+    }
+    executeToggleAi();
   }
 
   async function handleDeleteConversation(convId: string) {
@@ -219,9 +259,10 @@ export default function InboxPage({ studio }: Props) {
           },
         ]);
       }
-      // Aggiorna la lista inbox in background per trovare la conversazione anche lì
       loadConversations(false).catch(() => {});
     } catch (err) {
+      setSimMessages((prev) => prev.filter((m) => m.id !== localId));
+      setSimInput(trimmed);
       setSimError(err instanceof Error ? err.message : "Errore simulazione");
     } finally {
       setSimLoading(false);
@@ -240,85 +281,358 @@ export default function InboxPage({ studio }: Props) {
 
   return (
     <div className="space-y-4 min-w-0 max-w-full">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="font-display text-[clamp(28px,4vw,40px)] font-semibold leading-tight tracking-tight text-ink">
-            Inbox & Assistente {studio.assistant_name}
-          </h1>
-          <p className="text-xs text-muted">
-            Gestisci chat Instagram, escalation prioritarie e prova {studio.assistant_name} dal vivo
-          </p>
-        </div>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageHeader
+          eyebrow={escalationCount > 0 ? `${escalationCount} escalation attive` : studio.name}
+          title={`Inbox & Assistente ${studio.assistant_name}`}
+          description={`Gestisci chat Instagram, WhatsApp ed escalation prioritarie.`}
+        />
 
-        <div className="flex w-full sm:w-auto rounded-card border border-line bg-card p-1">
-          <button
-            type="button"
-            onClick={() => setTab("inbox")}
-            className={`min-h-11 flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 rounded-button px-3 py-1.5 text-sm font-medium transition ${
-              tab === "inbox" ? "bg-primary text-white" : "text-muted hover:text-ink"
-            }`}
-          >
-            <MessageCircle className="h-4 w-4" />
-            Chat & Escalation
-            {escalationCount > 0 && (
-              <span className="ml-1 rounded-full bg-warning-bg px-1.5 py-0.5 text-[10px] font-bold text-ink">
-                {escalationCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("simulator")}
-            className={`min-h-11 flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 rounded-button px-3 py-1.5 text-sm font-medium transition ${
-              tab === "simulator"
-                ? "bg-primary text-white"
-                : "text-muted hover:text-ink"
-            }`}
-          >
-            <Sparkles className="h-4 w-4" />
-            Prova {studio.assistant_name}
-          </button>
-        </div>
+        <Button
+          variant="secondary"
+          onClick={() => setShowSimulatorModal(true)}
+          className="text-xs"
+        >
+          <Sparkles className="h-4 w-4" />
+          Prova {studio.assistant_name} (Simulatore)
+        </Button>
       </div>
 
-      {tab === "simulator" ? (
-        <div className="min-w-0 overflow-hidden rounded-card border border-line bg-card p-4 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-            <div>
-              <h2 className="text-sm font-semibold text-ink">
-                Simulatore DM in tempo reale
-              </h2>
-              <p className="text-xs text-muted">
-                Usa il tuo vero listino ({studio.name}) e gli orari configurati in Studio.
-              </p>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-12 min-w-0">
+        {/* Lista conversazioni */}
+        <Card
+          className={`md:col-span-5 min-w-0 overflow-hidden p-3 sm:p-4 space-y-2 ${
+            mobileView === "thread" ? "hidden md:block" : "block"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
+              Conversazioni ({conversations.length})
+            </h2>
+            <div className="flex items-center gap-2">
+              {conversations.some((c) => c.channel === "web_sim") &&
+                (confirmClearSim ? (
+                  <div className="inline-flex items-center gap-1.5">
+                    <Button
+                      variant="danger-solid"
+                      disabled={clearingSim}
+                      onClick={handleClearSimulator}
+                      className="px-2.5 py-1 text-xs"
+                    >
+                      {clearingSim ? "..." : "Conferma"}
+                    </Button>
+                    <Button
+                      variant="neutral"
+                      onClick={() => setConfirmClearSim(false)}
+                      className="px-2.5 py-1 text-xs"
+                    >
+                      Annulla
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearSim(true)}
+                    className="min-h-11 min-w-11 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-danger"
+                    title="Elimina tutte le chat di prova del simulatore"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Pulisci test
+                  </button>
+                ))}
+              <button
+                type="button"
+                onClick={() => loadConversations(true)}
+                className="min-h-11 min-w-11 text-xs font-medium text-primary hover:underline"
+              >
+                Aggiorna
+              </button>
             </div>
+          </div>
+
+          {loadingInbox && conversations.length === 0 ? (
+            <p className="py-8 text-center text-xs text-muted">Caricamento chat...</p>
+          ) : conversations.length === 0 ? (
+            <EmptyState
+              icon={MessageCircle}
+              title="Nessuna chat ancora"
+              description={`Quando arrivano messaggi Instagram o WhatsApp li trovi qui. Puoi anche provare ${studio.assistant_name} dal simulatore.`}
+              action={
+                <Button variant="secondary" onClick={() => setShowSimulatorModal(true)}>
+                  Prova {studio.assistant_name}
+                </Button>
+              }
+            />
+          ) : (
+            <div className="space-y-1.5 md:max-h-[500px] md:overflow-y-auto">
+              {conversations.map((conv) => {
+                const isSelected = conv.id === selectedId;
+                const isEscalated = conv.ai_paused === 1 && Boolean(conv.escalation_reason);
+                return (
+                  <button
+                    key={conv.id}
+                    type="button"
+                    onClick={() => loadThread(conv.id, true)}
+                    className={`min-h-11 min-w-11 w-full min-w-0 overflow-hidden rounded-button border p-2.5 text-left transition ${
+                      isSelected ? "border-nude bg-blush" : "border-line hover:bg-neutral-bg"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-semibold text-ink">
+                        {conv.client_name || "Contatto"}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-neutral-bg px-2 py-0.5 text-[10px] font-medium text-muted">
+                        {channelLabel(conv.channel)}
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate text-xs text-muted">
+                      {conv.last_message_body || "Nessun messaggio"}
+                    </p>
+                    <div className="mt-1.5 flex items-center gap-1.5">
+                      {isEscalated ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-danger-bg px-2 py-0.5 text-[10px] font-semibold text-danger">
+                          <AlertTriangle className="h-3 w-3" />
+                          Richiede attenzione
+                        </span>
+                      ) : conv.ai_paused === 1 ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 text-[10px] font-semibold text-warning">
+                          <PauseCircle className="h-3 w-3" />
+                          AI in pausa
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-success-bg px-2 py-0.5 text-[10px] font-semibold text-success">
+                          <Bot className="h-3 w-3" />
+                          {studio.assistant_name} attiva
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        {/* Dettaglio thread */}
+        <Card
+          className={`md:col-span-7 min-w-0 overflow-hidden flex-col min-h-[420px] ${
+            mobileView === "list" ? "hidden md:flex" : "flex"
+          }`}
+        >
+          <div className="mb-2 md:hidden">
             <button
               type="button"
-              onClick={resetSimulation}
-              className="min-h-11 inline-flex items-center gap-1.5 rounded-button border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-neutral-bg"
+              onClick={() => setMobileView("list")}
+              className="min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-ink"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Ricomincia simulazione
+              <ArrowLeft className="h-4 w-4" />
+              Torna alle chat
             </button>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {QUICK_PROMPTS.map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                disabled={simLoading}
-                onClick={() => sendSimulatedMessage(prompt)}
-                className="min-h-11 rounded-full border border-nude bg-blush px-3 py-1.5 text-xs font-medium text-primary hover:bg-nude/60 transition disabled:opacity-50"
-              >
-                {prompt}
-              </button>
-            ))}
+          {inboxError && (
+            <p role="alert" className="mb-3 rounded-card bg-danger-bg px-3 py-2 text-xs text-danger">
+              {inboxError}
+            </p>
+          )}
+
+          {loadingThread ? (
+            <div className="flex flex-1 items-center justify-center text-xs text-muted py-12">
+              Caricamento messaggi della conversazione...
+            </div>
+          ) : !selectedConv ? (
+            <div className="flex flex-1 items-center justify-center text-xs text-muted">
+              Seleziona una conversazione per leggere i messaggi e gestire {studio.assistant_name}.
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-sm font-bold text-ink">
+                    {selectedConv.client_name || "Contatto"}
+                  </h3>
+                  <p
+                    className="truncate text-xs text-muted"
+                    title={selectedConv.external_user_id}
+                  >
+                    {channelLabel(selectedConv.channel)}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant={selectedConv.ai_paused === 1 ? "success" : "warning"}
+                    disabled={loadingThread}
+                    onClick={handleToggleAiClick}
+                    className="text-xs"
+                  >
+                    {selectedConv.ai_paused === 1 ? (
+                      <>
+                        <PlayCircle className="h-3.5 w-3.5" />
+                        Riprendi AI
+                      </>
+                    ) : (
+                      <>
+                        <PauseCircle className="h-3.5 w-3.5" />
+                        Metti in pausa AI
+                      </>
+                    )}
+                  </Button>
+                  {confirmDeleteId === selectedConv.id ? (
+                    <div className="inline-flex items-center gap-1.5">
+                      <Button
+                        variant="danger-solid"
+                        disabled={deletingId === selectedConv.id}
+                        onClick={() => handleDeleteConversation(selectedConv.id)}
+                        className="text-xs"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {deletingId === selectedConv.id ? "Elimino..." : "Conferma elimina"}
+                      </Button>
+                      <Button
+                        variant="neutral"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="text-xs"
+                      >
+                        Annulla
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="danger"
+                      disabled={loadingThread}
+                      onClick={() => setConfirmDeleteId(selectedConv.id)}
+                      className="text-xs"
+                      title="Elimina questa conversazione"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Elimina
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {selectedConv.escalation_reason && (
+                <div className="mt-3 flex items-start gap-2 rounded-card border border-danger/30 bg-danger-bg px-3 py-2 text-xs text-danger">
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div className="min-w-0 break-words [overflow-wrap:anywhere]">
+                    <strong>Escalation attiva:</strong> {selectedConv.escalation_reason}
+                  </div>
+                </div>
+              )}
+
+              <div className="my-3 flex-1 max-h-[340px] overflow-y-auto space-y-2.5 rounded-card bg-neutral-bg p-3">
+                {messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`flex flex-col ${
+                      m.sender === "client" ? "items-start" : "items-end"
+                    }`}
+                  >
+                    <span className="mb-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-muted">
+                      {m.sender === "client" && <User className="h-3 w-3" />}
+                      {m.sender === "ai" && <Bot className="h-3 w-3 text-primary" />}
+                      {m.sender === "client"
+                        ? "Cliente"
+                        : m.sender === "ai"
+                          ? `${studio.assistant_name} (AI)`
+                          : m.sender === "owner"
+                            ? "Tu (Titolare)"
+                            : "Sistema"}
+                    </span>
+                    <div
+                      className={`max-w-[85%] whitespace-pre-line break-words [overflow-wrap:anywhere] rounded-card px-3.5 py-2 text-sm ${
+                        m.sender === "client"
+                          ? "border border-line bg-card text-ink"
+                          : m.sender === "owner"
+                            ? "bg-primary text-white"
+                            : m.sender === "system"
+                              ? "border border-danger/30 bg-danger-bg text-danger"
+                              : "border border-nude bg-blush text-ink"
+                      }`}
+                    >
+                      {m.body}
+                    </div>
+                  </div>
+                ))}
+                <div ref={threadEndRef} />
+              </div>
+
+              {selectedConv.channel === "web_sim" ? (
+                <p className="rounded-card bg-canvas border border-line px-3 py-2 text-xs text-muted">
+                  Conversazione di prova del simulatore: non ha un destinatario esterno a cui rispondere manualmente.
+                </p>
+              ) : (
+                <>
+                  {selectedConv.channel === "instagram" && !within24h && (
+                    <p className="mb-2 rounded-card bg-warning-bg px-3 py-2 text-xs text-warning">
+                      Finestra 24h Meta Instagram scaduta: non è consentito inviare nuovi DM finché la cliente non scrive di nuovo.
+                    </p>
+                  )}
+
+                  <form onSubmit={handleSendManualReply} className="flex gap-2">
+                    <input
+                      aria-label="Rispondi manualmente"
+                      type="text"
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      disabled={loadingThread || (selectedConv.channel === "instagram" && !within24h)}
+                      placeholder="Rispondi manualmente (mette in pausa l'AI per 2 ore)..."
+                      className="min-w-0 flex-1 rounded-input border border-field px-3 py-2 text-sm focus:border-primary focus:outline-none disabled:bg-neutral-bg min-h-[46px]"
+                    />
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      disabled={
+                        loadingThread ||
+                        sendingReply ||
+                        !replyText.trim() ||
+                        (selectedConv.channel === "instagram" && !within24h)
+                      }
+                      className="shrink-0 text-sm"
+                    >
+                      <Send className="h-4 w-4" />
+                      Invia
+                    </Button>
+                  </form>
+                </>
+              )}
+            </>
+          )}
+        </Card>
+      </div>
+
+      {/* Modale Simulatore */}
+      <Modal
+        open={showSimulatorModal}
+        onClose={() => setShowSimulatorModal(false)}
+        title={`Prova ${studio.assistant_name} (Simulatore DM)`}
+        description={`Usa il tuo vero listino (${studio.name}) e gli orari configurati in Studio.`}
+        maxWidthClass="sm:max-w-2xl"
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_PROMPTS.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  disabled={simLoading}
+                  onClick={() => sendSimulatedMessage(prompt)}
+                  className="min-h-11 rounded-full border border-nude bg-blush px-3 py-1.5 text-xs font-medium text-primary hover:bg-nude/60 transition disabled:opacity-50"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+            <Button variant="neutral" onClick={resetSimulation} className="text-xs">
+              <RotateCcw className="h-3.5 w-3.5" />
+              Ricomincia
+            </Button>
           </div>
 
-          <div className="min-h-[260px] max-h-[420px] overflow-y-auto rounded-card bg-neutral-bg p-3 space-y-3">
+          <div className="min-h-[240px] max-h-[360px] overflow-y-auto rounded-card bg-neutral-bg p-3 space-y-3">
             {simMessages.length === 0 ? (
-              <div className="flex h-48 flex-col items-center justify-center text-center text-muted">
+              <div className="flex h-44 flex-col items-center justify-center text-center text-muted">
                 <Bot className="h-8 w-8 mb-2 text-nude" />
                 <p className="text-sm font-medium text-muted">
                   Scrivi come una cliente su Instagram per testare {studio.assistant_name}
@@ -339,28 +653,28 @@ export default function InboxPage({ studio }: Props) {
                     {msg.sender === "client"
                       ? "Cliente (tu)"
                       : msg.sender === "system"
-                      ? "Guardrail / Escalation"
-                      : `${studio.assistant_name} (Assistente AI)`}
+                        ? "Guardrail / Escalation"
+                        : `${studio.assistant_name} (Assistente AI)`}
                   </span>
                   <div
                     className={`max-w-[85%] whitespace-pre-line break-words [overflow-wrap:anywhere] rounded-card px-3.5 py-2.5 text-sm ${
                       msg.sender === "client"
-                        ? "bg-ink text-white"
+                        ? "bg-primary text-white"
                         : msg.sender === "system"
-                        ? "border border-danger/30 bg-danger-bg text-danger"
-                        : "border border-nude bg-card text-ink shadow-sm"
+                          ? "border border-danger/30 bg-danger-bg text-danger"
+                          : "border border-nude bg-card text-ink shadow-card"
                     }`}
                   >
                     {msg.body}
                   </div>
                   {msg.escalated && (
-                    <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-danger">
+                    <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-danger">
                       <AlertTriangle className="h-3.5 w-3.5" />
                       AI messa in pausa automaticamente & titolare avvisata
                     </span>
                   )}
                   {msg.bookingCreated && (
-                    <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                    <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-success">
                       Appuntamento creato in Agenda: {msg.bookingCreated.serviceName}
                     </span>
                   )}
@@ -372,10 +686,13 @@ export default function InboxPage({ studio }: Props) {
                 </div>
               ))
             )}
+            <div ref={simEndRef} />
           </div>
 
           {simError && (
-            <p className="rounded-card bg-danger-bg px-3 py-2 text-xs text-danger">{simError}</p>
+            <p role="alert" className="rounded-card bg-danger-bg px-3 py-2 text-xs text-danger">
+              {simError}
+            </p>
           )}
 
           <form
@@ -386,296 +703,35 @@ export default function InboxPage({ studio }: Props) {
             className="flex gap-2"
           >
             <input
+              aria-label={`Scrivi un DM a ${studio.assistant_name}`}
               type="text"
               value={simInput}
               onChange={(e) => setSimInput(e.target.value)}
               placeholder={`Scrivi un DM a ${studio.assistant_name}...`}
               className="min-w-0 flex-1 rounded-input border border-field px-3.5 py-2 text-sm focus:border-primary focus:outline-none min-h-[46px]"
             />
-            <button
+            <Button
               type="submit"
+              variant="primary"
               disabled={simLoading || !simInput.trim()}
-              className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-strong transition disabled:opacity-50"
+              className="shrink-0 text-sm"
             >
               <Send className="h-4 w-4" />
               {simLoading ? "..." : "Invia"}
-            </button>
+            </Button>
           </form>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-12 min-w-0">
-          {/* Lista conversazioni */}
-          <div className="md:col-span-5 min-w-0 overflow-hidden rounded-card border border-line bg-card p-3 shadow-sm space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-1">
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">
-                Conversazioni ({conversations.length})
-              </h2>
-              <div className="flex items-center gap-2">
-                {conversations.some((c) => c.channel === "web_sim") &&
-                  (confirmClearSim ? (
-                    <div className="inline-flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={clearingSim}
-                        onClick={handleClearSimulator}
-                        className="min-h-11 rounded-button bg-danger px-2 py-1 text-[11px] font-semibold text-white hover:opacity-90 transition disabled:opacity-50"
-                      >
-                        {clearingSim ? "..." : "Conferma"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmClearSim(false)}
-                        className="min-h-11 rounded-button border border-line px-2 py-1 text-[11px] font-medium text-muted hover:bg-neutral-bg"
-                      >
-                        Annulla
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClearSim(true)}
-                      className="min-h-11 min-w-11 inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-danger"
-                      title="Elimina tutte le chat di prova del simulatore"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Pulisci test
-                    </button>
-                  ))}
-                <button
-                  type="button"
-                  onClick={() => loadConversations(true)}
-                  className="min-h-11 min-w-11 text-xs font-medium text-primary hover:underline"
-                >
-                  Aggiorna
-                </button>
-              </div>
-            </div>
+      </Modal>
 
-            {loadingInbox && conversations.length === 0 ? (
-              <p className="py-8 text-center text-xs text-muted">Caricamento chat...</p>
-            ) : conversations.length === 0 ? (
-              <div className="py-8 text-center space-y-2">
-                <MessageCircle className="mx-auto h-7 w-7 text-muted" />
-                <p className="text-xs text-muted">
-                  Nessuna chat ancora. Usa il tab{" "}
-                    <button
-                      type="button"
-                      onClick={() => setTab("simulator")}
-                      className="font-semibold text-primary underline hover:text-primary-strong"
-                    >
-                    Prova {studio.assistant_name}
-                  </button>{" "}
-                  per testare subito!
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-1.5 max-h-[240px] md:max-h-[500px] overflow-y-auto">
-                {conversations.map((conv) => {
-                  const isSelected = conv.id === selectedId;
-                  const isEscalated = conv.ai_paused === 1 && Boolean(conv.escalation_reason);
-                  return (
-                    <button
-                      key={conv.id}
-                      type="button"
-                      onClick={() => loadThread(conv.id)}
-                      className={`min-h-11 min-w-11 w-full min-w-0 overflow-hidden rounded-button border p-2.5 text-left transition ${
-                        isSelected
-                          ? "border-nude bg-blush"
-                          : "border-line hover:bg-neutral-bg"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-semibold text-ink">
-                          {conv.client_name || conv.external_user_id}
-                        </span>
-                        <span className="shrink-0 rounded-full bg-neutral-bg px-2 py-0.5 text-[10px] font-medium text-muted">
-                          {channelLabel(conv.channel)}
-                        </span>
-                      </div>
-                      <p className="mt-1 truncate text-xs text-muted">
-                        {conv.last_message_body || "Nessun messaggio"}
-                      </p>
-                      <div className="mt-1.5 flex items-center gap-1.5">
-                        {isEscalated ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-danger-bg px-2 py-0.5 text-[10px] font-semibold text-danger">
-                            <AlertTriangle className="h-3 w-3" />
-                            Richiede attenzione
-                          </span>
-                        ) : conv.ai_paused === 1 ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 text-[10px] font-semibold text-warning">
-                            <PauseCircle className="h-3 w-3" />
-                            AI in pausa
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-success-bg px-2 py-0.5 text-[10px] font-semibold text-success">
-                            <Bot className="h-3 w-3" />
-                            {studio.assistant_name} attiva
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Dettaglio thread */}
-          <div className="md:col-span-7 min-w-0 overflow-hidden rounded-card border border-line bg-card p-4 shadow-sm flex flex-col min-h-[420px]">
-            {inboxError && (
-              <p className="mb-3 rounded-card bg-danger-bg px-3 py-2 text-xs text-danger">
-                {inboxError}
-              </p>
-            )}
-
-            {!selectedConv ? (
-              <div className="flex flex-1 items-center justify-center text-xs text-muted">
-                Seleziona una conversazione per leggere i messaggi e gestire {studio.assistant_name}.
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-sm font-bold text-ink">
-                      {selectedConv.client_name || selectedConv.external_user_id}
-                    </h3>
-                    <p className="truncate text-[11px] text-muted">
-                      {channelLabel(selectedConv.channel)} • ID {selectedConv.external_user_id}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={handleToggleAi}
-                      className={`min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button px-3 py-1.5 text-xs font-semibold transition ${
-                        selectedConv.ai_paused === 1
-                          ? "bg-success text-white hover:opacity-90"
-                          : "border border-warning/30 bg-warning-bg text-warning hover:brightness-95"
-                      }`}
-                    >
-                      {selectedConv.ai_paused === 1 ? (
-                        <>
-                          <PlayCircle className="h-3.5 w-3.5" />
-                          Riprendi AI
-                        </>
-                      ) : (
-                        <>
-                          <PauseCircle className="h-3.5 w-3.5" />
-                          Metti in pausa AI
-                        </>
-                      )}
-                    </button>
-                    {confirmDeleteId === selectedConv.id ? (
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={deletingId === selectedConv.id}
-                          onClick={() => handleDeleteConversation(selectedConv.id)}
-                          className="min-h-11 shrink-0 inline-flex items-center gap-1 rounded-button bg-danger px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition disabled:opacity-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          {deletingId === selectedConv.id ? "Elimino..." : "Conferma elimina"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="min-h-11 shrink-0 rounded-button border border-line px-2.5 py-1.5 text-xs font-medium text-muted hover:bg-neutral-bg"
-                        >
-                          Annulla
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(selectedConv.id)}
-                        className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button border border-danger/30 bg-danger-bg px-3 py-1.5 text-xs font-semibold text-danger hover:brightness-95 transition"
-                        title="Elimina questa conversazione"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Elimina
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {selectedConv.escalation_reason && (
-                  <div className="mt-3 flex items-start gap-2 rounded-card border border-danger/30 bg-danger-bg px-3 py-2 text-xs text-danger">
-                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                    <div className="min-w-0 break-words [overflow-wrap:anywhere]">
-                      <strong>Escalation attiva:</strong> {selectedConv.escalation_reason}
-                    </div>
-                  </div>
-                )}
-
-                <div className="my-3 flex-1 max-h-[340px] overflow-y-auto space-y-2.5 rounded-card bg-neutral-bg p-3">
-                  {messages.map((m) => (
-                    <div
-                      key={m.id}
-                      className={`flex flex-col ${
-                        m.sender === "client" ? "items-start" : "items-end"
-                      }`}
-                    >
-                      <span className="mb-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-muted">
-                        {m.sender === "client" && <User className="h-3 w-3" />}
-                        {m.sender === "ai" && <Bot className="h-3 w-3 text-primary" />}
-                        {m.sender === "client"
-                          ? "Cliente"
-                          : m.sender === "ai"
-                          ? `${studio.assistant_name} (AI)`
-                          : m.sender === "owner"
-                          ? "Tu (Titolare)"
-                          : "Sistema"}
-                      </span>
-                      <div
-                        className={`max-w-[85%] whitespace-pre-line break-words [overflow-wrap:anywhere] rounded-card px-3.5 py-2 text-sm ${
-                          m.sender === "client"
-                            ? "border border-line bg-card text-ink"
-                            : m.sender === "owner"
-                            ? "bg-ink text-white"
-                            : m.sender === "system"
-                            ? "border border-danger/30 bg-danger-bg text-danger"
-                            : "border border-nude bg-blush text-ink"
-                        }`}
-                      >
-                        {m.body}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {selectedConv.channel === "instagram" && !within24h && (
-                  <p className="mb-2 rounded-card bg-warning-bg px-3 py-2 text-[11px] text-warning">
-                    Finestra 24h Meta Instagram scaduta: non è consentito inviare nuovi DM finché la cliente non scrive di nuovo.
-                  </p>
-                )}
-
-                <form onSubmit={handleSendManualReply} className="flex gap-2">
-                  <input
-                    type="text"
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    disabled={selectedConv.channel === "instagram" && !within24h}
-                    placeholder="Rispondi manualmente (mette in pausa l'AI per 2 ore)..."
-                    className="min-w-0 flex-1 rounded-input border border-field px-3 py-2 text-sm focus:border-primary focus:outline-none disabled:bg-neutral-bg min-h-[46px]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={
-                      sendingReply ||
-                      !replyText.trim() ||
-                      (selectedConv.channel === "instagram" && !within24h)
-                    }
-                    className="min-h-11 shrink-0 inline-flex items-center gap-1.5 rounded-button bg-ink px-4 py-2 text-sm font-semibold text-white hover:opacity-90 transition disabled:opacity-50"
-                  >
-                    <Send className="h-4 w-4" />
-                    Invia
-                  </button>
-                </form>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={confirmResumeAi}
+        tone="warning"
+        title="Riattivare l'assistente AI?"
+        message={`Questa chat era stata fermata per escalation (${selectedConv?.escalation_reason || "verifica manuale"}). Confermi di aver già gestito la richiesta prima di riattivare ${studio.assistant_name}?`}
+        confirmLabel="Sì, riattiva AI"
+        onCancel={() => setConfirmResumeAi(false)}
+        onConfirm={executeToggleAi}
+      />
     </div>
   );
 }

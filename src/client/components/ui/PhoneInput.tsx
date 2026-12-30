@@ -36,9 +36,11 @@ export function PhoneInput({
   const [national, setNational] = useState<string>(() =>
     value ? splitPhoneE164(value, "+39").nationalNumber : ""
   );
+  const [touched, setTouched] = useState(false);
 
   useEffect(() => {
     if (!value) {
+      setTouched(false);
       // Non azzerare mentre l'utente sta digitando un prefisso iniziale come "+" o "00"
       setNational((prev) => {
         const trimmed = prev.trim();
@@ -115,7 +117,10 @@ export function PhoneInput({
   }
 
   const normalizedPreview = value ? normalizePhoneE164(value, countryCode) : null;
-  const hasInvalid = Boolean(error || (value && !isValidPhoneE164(normalizedPreview)));
+  const incompleteAfterTouch = Boolean(
+    touched && value && !isValidPhoneE164(normalizedPreview)
+  );
+  const hasInvalid = Boolean(error || incompleteAfterTouch);
   const messageId = id ? `${id}-msg` : undefined;
   const showsHint = showHint && !error && Boolean(normalizedPreview);
   const describedBy = error || showsHint ? messageId : undefined;
@@ -143,6 +148,7 @@ export function PhoneInput({
           required={required}
           value={national}
           onChange={(e) => handleNationalChange(e.target.value)}
+          onBlur={() => setTouched(true)}
           placeholder={placeholder}
           aria-invalid={hasInvalid || undefined}
           aria-describedby={describedBy}
@@ -160,9 +166,9 @@ export function PhoneInput({
       {showsHint && normalizedPreview && (
         <p
           id={messageId}
-          className={cx("text-[11px]", hasInvalid ? "text-danger" : "text-muted")}
+          className={cx("text-xs", incompleteAfterTouch ? "text-danger" : "text-muted")}
         >
-          {hasInvalid
+          {incompleteAfterTouch
             ? `Numero incompleto (${normalizedPreview})`
             : `Formato salvato: ${normalizedPreview}`}
         </p>

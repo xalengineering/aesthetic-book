@@ -15,6 +15,7 @@ import ManageAppointmentPage from "./pages/ManageAppointmentPage";
 import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
 import AdminPage from "./pages/AdminPage";
 import { AppShell } from "./components/AppShell";
+import { copyToClipboard } from "../shared/clipboard";
 
 const SESSION_HINT_KEY = "ab_session_hint";
 const INVITE_CODE_REGEX = /^[A-Z0-9_-]{3,40}$/i;
@@ -54,7 +55,7 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState<boolean>(
     isStandalonePublicRoute || (isLandingRoute && !hasSessionHint())
   );
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const [escalationCount, setEscalationCount] = useState(0);
 
   useEffect(() => {
@@ -155,10 +156,12 @@ export default function App() {
 
   const bookingUrl = `${window.location.origin}/b/${studio.slug}`;
 
-  function handleCopyLink() {
-    navigator.clipboard.writeText(bookingUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  async function handleCopyLink() {
+    const ok = await copyToClipboard(bookingUrl);
+    setCopyStatus(ok ? "copied" : "failed");
+    if (ok) {
+      setTimeout(() => setCopyStatus("idle"), 2500);
+    }
   }
 
   async function handleLogout() {
@@ -177,14 +180,16 @@ export default function App() {
   return (
     <AppShell
       studioName={studio.name}
+      bookingUrl={bookingUrl}
       navItems={navItems}
-      linkCopied={copied}
+      linkCopyStatus={copyStatus}
+      onDismissCopyFallback={() => setCopyStatus("idle")}
       onCopyLink={handleCopyLink}
       onLogout={handleLogout}
     >
       <Routes>
         <Route path="/calendar" element={<CalendarPage studio={studio} />} />
-        <Route path="/inbox" element={<InboxPage studio={studio} />} />
+        <Route path="/inbox" element={<InboxPage studio={studio} onEscalationCountChange={setEscalationCount} />} />
         <Route path="/clients" element={<ClientsPage studio={studio} />} />
         <Route path="/finance" element={<FinancePage />} />
         <Route

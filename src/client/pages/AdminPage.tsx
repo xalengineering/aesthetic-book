@@ -12,6 +12,15 @@ import {
   Users,
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { copyToClipboard } from "../../shared/clipboard";
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  SegmentedControl,
+  Tag,
+  TextField,
+} from "../components/ui";
 
 type InviteStatus = "valid" | "disabled" | "exhausted" | "expired";
 
@@ -98,6 +107,7 @@ export default function AdminPage() {
   const [registrationMode, setRegistrationMode] = useState<"invite_only" | "open">("invite_only");
   const [hasMasterInviteCode, setHasMasterInviteCode] = useState(false);
   const [periodYm, setPeriodYm] = useState("");
+  const [confirmDeleteLead, setConfirmDeleteLead] = useState<AdminWaitlistLead | null>(null);
 
   const [noteInput, setNoteInput] = useState("");
   const [maxUsesInput, setMaxUsesInput] = useState("1");
@@ -316,33 +326,29 @@ export default function AdminPage() {
           )}
 
           <form onSubmit={handleAdminLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-muted mb-1">
-                Chiave segreta amministratore
-              </label>
-              <input
-                type="password"
-                required
-                value={secretInput}
-                onChange={(e) => setSecretInput(e.target.value)}
-                placeholder="Inserisci PLATFORM_ADMIN_SECRET"
-                className="w-full min-h-[46px] rounded-input border border-field px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
+            <TextField
+              label="Chiave segreta amministratore"
+              type="password"
+              required
+              value={secretInput}
+              onChange={(e) => setSecretInput(e.target.value)}
+              placeholder="Inserisci PLATFORM_ADMIN_SECRET"
+            />
 
             {authError && (
-              <div className="rounded-card bg-danger-bg border border-danger/30 text-danger text-xs px-3 py-2.5">
+              <div role="alert" className="rounded-card bg-danger-bg border border-danger/30 text-danger text-xs px-3 py-2.5">
                 {authError}
               </div>
             )}
 
-            <button
+            <Button
               type="submit"
+              variant="primary"
               disabled={loggingIn || !configured}
-              className="min-h-11 min-w-11 w-full py-3 rounded-button bg-primary hover:bg-primary-strong text-white font-semibold text-sm transition disabled:opacity-60"
+              className="w-full py-3 text-sm"
             >
               {loggingIn ? "Verifica in corso..." : "Accedi alla console piattaforma"}
-            </button>
+            </Button>
           </form>
 
           <div className="mt-5 pt-4 border-t border-line text-center">
@@ -401,63 +407,27 @@ export default function AdminPage() {
         </div>
       </header>
 
-      <nav className="bg-card border-b border-line px-4">
-        <div className="max-w-5xl mx-auto flex gap-1 overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setActiveTab("invites")}
-            className={`min-h-11 flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition ${
-              activeTab === "invites"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted hover:text-ink"
-            }`}
-          >
-            <KeyRound className="w-4 h-4" />
-            <span>Codici Invito</span>
-            <span className="rounded-full bg-neutral-bg px-2 py-0.5 text-[11px] text-ink">
-              {validInvitesCount} validi
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("waitlist")}
-            className={`min-h-11 flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition ${
-              activeTab === "waitlist"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted hover:text-ink"
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Lista d&apos;Attesa</span>
-            {pendingWaitlistCount > 0 && (
-              <span className="rounded-full bg-warning-bg px-2 py-0.5 text-[11px] font-semibold text-warning">
-                {pendingWaitlistCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab("studios")}
-            className={`min-h-11 flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 whitespace-nowrap transition ${
-              activeTab === "studios"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted hover:text-ink"
-            }`}
-          >
-            <Building2 className="w-4 h-4" />
-            <span>Studi &amp; Piattaforma</span>
-            <span className="rounded-full bg-neutral-bg px-2 py-0.5 text-[11px] text-ink">
-              {studios.length}
-            </span>
-          </button>
+      <nav className="bg-card border-b border-line px-4 py-2">
+        <div className="max-w-5xl mx-auto">
+          <SegmentedControl
+            label="Sezioni console admin"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={[
+              { value: "invites", label: `Codici Invito (${validInvitesCount})` },
+              {
+                value: "waitlist",
+                label: pendingWaitlistCount > 0 ? `Lista d'Attesa (${pendingWaitlistCount})` : "Lista d'Attesa",
+              },
+              { value: "studios", label: `Studi (${studios.length})` },
+            ]}
+          />
         </div>
       </nav>
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-5">
         {actionError && (
-          <div className="rounded-card bg-danger-bg border border-danger/30 text-danger text-xs px-4 py-3">
+          <div role="alert" className="rounded-card bg-danger-bg border border-danger/30 text-danger text-xs px-4 py-3">
             {actionError}
           </div>
         )}
@@ -495,7 +465,7 @@ export default function AdminPage() {
 
         {activeTab === "invites" && (
           <div className="space-y-5">
-            <section className="bg-card rounded-card border border-line p-5">
+            <Card>
               <h2 className="text-sm font-bold text-ink mb-1">
                 Genera codice invito univoco
               </h2>
@@ -505,55 +475,42 @@ export default function AdminPage() {
               </p>
 
               <form onSubmit={handleCreateInvite} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-muted mb-1">
-                    Nota / destinataria (opzionale)
-                  </label>
-                  <input
-                    type="text"
-                    value={noteInput}
-                    onChange={(e) => setNoteInput(e.target.value)}
-                    placeholder="Es. Chiara Bologna DM IG"
-                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-muted mb-1">
-                    Max usi
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={1000}
-                    required
-                    value={maxUsesInput}
-                    onChange={(e) => setMaxUsesInput(e.target.value)}
-                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-muted mb-1">
-                    Scadenza (opzionale)
-                  </label>
-                  <input
-                    type="date"
-                    value={expiresAtInput}
-                    onChange={(e) => setExpiresAtInput(e.target.value)}
-                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
+                <TextField
+                  label="Nota / destinataria (opzionale)"
+                  type="text"
+                  value={noteInput}
+                  onChange={(e) => setNoteInput(e.target.value)}
+                  placeholder="Es. Chiara Bologna DM IG"
+                  wrapperClassName="sm:col-span-2"
+                />
+                <TextField
+                  label="Max usi"
+                  type="number"
+                  min={1}
+                  max={1000}
+                  required
+                  value={maxUsesInput}
+                  onChange={(e) => setMaxUsesInput(e.target.value)}
+                />
+                <TextField
+                  label="Scadenza (opzionale)"
+                  type="date"
+                  value={expiresAtInput}
+                  onChange={(e) => setExpiresAtInput(e.target.value)}
+                />
                 <div className="sm:col-span-4 flex justify-end">
-                  <button
+                  <Button
                     type="submit"
+                    variant="primary"
                     disabled={creatingInvite}
-                    className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2.5 rounded-button bg-primary hover:bg-primary-strong text-white text-xs font-semibold transition disabled:opacity-60"
+                    className="text-xs"
                   >
                     <Plus className="w-4 h-4" />
                     <span>{creatingInvite ? "Generazione..." : "Genera codice random"}</span>
-                  </button>
+                  </Button>
                 </div>
               </form>
-            </section>
+            </Card>
 
             <section className="bg-card rounded-card border border-line overflow-hidden">
               <div className="px-5 py-3.5 border-b border-line flex items-center justify-between">
@@ -712,39 +669,14 @@ export default function AdminPage() {
                             Ripristina
                           </button>
                         )}
-                        <button
-                          type="button"
+                        <Button
+                          variant="outline-danger"
                           disabled={busyId === lead.id}
-                          onClick={async () => {
-                            if (
-                              !window.confirm(
-                                `Eliminare definitivamente la richiesta di "${lead.studio_name}" dalla lista d'attesa (GDPR Art. 17)?`
-                              )
-                            ) {
-                              return;
-                            }
-                            setActionError(null);
-                            setBusyId(lead.id);
-                            try {
-                              await apiFetch(
-                                `/api/admin/waitlist/${encodeURIComponent(lead.id)}`,
-                                { method: "DELETE" }
-                              );
-                              setLeads((prev) => prev.filter((l) => l.id !== lead.id));
-                            } catch (err) {
-                              setActionError(
-                                err instanceof Error
-                                  ? err.message
-                                  : "Errore eliminazione richiesta"
-                              );
-                            } finally {
-                              setBusyId(null);
-                            }
-                          }}
-                          className="min-h-11 px-3 py-1.5 rounded-button border border-danger/30 text-danger hover:bg-danger-bg text-xs font-medium transition disabled:opacity-60"
+                          onClick={() => setConfirmDeleteLead(lead)}
+                          className="text-xs"
                         >
                           Elimina
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   );
@@ -830,6 +762,35 @@ export default function AdminPage() {
           </div>
         )}
       </main>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteLead)}
+        loading={Boolean(confirmDeleteLead && busyId === confirmDeleteLead.id)}
+        tone="danger"
+        title="Eliminare la richiesta dalla lista d'attesa?"
+        message={`Eliminare definitivamente la richiesta di "${confirmDeleteLead?.studio_name ?? ""}" (GDPR Art. 17)?`}
+        confirmLabel="Elimina richiesta"
+        onCancel={() => setConfirmDeleteLead(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteLead) return;
+          const lead = confirmDeleteLead;
+          setActionError(null);
+          setBusyId(lead.id);
+          try {
+            await apiFetch(`/api/admin/waitlist/${encodeURIComponent(lead.id)}`, {
+              method: "DELETE",
+            });
+            setLeads((prev) => prev.filter((l) => l.id !== lead.id));
+            setConfirmDeleteLead(null);
+          } catch (err) {
+            setActionError(
+              err instanceof Error ? err.message : "Errore eliminazione richiesta"
+            );
+          } finally {
+            setBusyId(null);
+          }
+        }}
+      />
     </div>
   );
 }

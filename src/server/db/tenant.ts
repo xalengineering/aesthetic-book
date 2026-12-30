@@ -308,6 +308,7 @@ export function withStudioScope(db: D1Database, studioId: string) {
 
     async listAppointments(fromIso?: string, toIso?: string): Promise<AppointmentRecord[]> {
       let sql = `SELECT a.*, c.full_name AS client_name, c.phone_e164 AS client_phone,
+                        CASE WHEN TRIM(COALESCE(c.allergies, '')) != '' THEN 1 ELSE 0 END AS client_has_allergies,
                         COALESCE(a.service_names_snapshot, s.name) AS resolved_service_name,
                         s.name AS service_name
                  FROM appointments a
@@ -341,6 +342,7 @@ export function withStudioScope(db: D1Database, studioId: string) {
           client_id: String(r.client_id),
           client_name: (r.client_name as string) || "Cliente",
           client_phone: (r.client_phone as string) || null,
+          client_has_allergies: Number(r.client_has_allergies ?? 0) === 1,
           service_id: primaryId,
           service_ids:
             parsedServiceIds.length > 0 ? parsedServiceIds : primaryId ? [primaryId] : [],

@@ -4,6 +4,20 @@ Registro cronologico inverso dei progressi, delle analisi e degli aggiornamenti 
 
 ---
 
+## 2026-12-30 — Hardening UX/Accessibilità Piattaforma Completa (`impeccable critique` + 13 Fix Finali)
+
+- **Shared, Server & Sicurezza Dati:**
+  - [`src/shared/date.ts`](../src/shared/date.ts) & [`src/shared/clipboard.ts`](../src/shared/clipboard.ts): aggiunti `toLocalDateInput(..., "Europe/Rome")`, `buildAppointmentIcs`, `getUpcomingOpenDates` e `copyToClipboard` con fallback sicuro.
+  - [`src/server/db/tenant.ts`](../src/server/db/tenant.ts) & [`src/server/index.ts`](../src/server/index.ts): esposto flag booleano GDPR-safe `client_has_allergies`, rimozione automatica di `finance_entries` su Undo da `completed`, nuovo endpoint multi-tenant `PUT /api/finance/:id`, e `opening_hours` / `closures` in `GET /api/public/manage/:token`.
+- **Frontend & Accessibilità (`src/client`):**
+  - [`CalendarPage.tsx`](../src/client/pages/CalendarPage.tsx): Undo 7s su *Completa*, stato modificabile, validazione date/telefoni in italiano, badge *Allergie* con link diretto cliente, popover *Altro*, anteprima giorno in Settimana/Mese, checklist iniziale e rimozione selettore stato duplicato.
+  - [`ClientsPage.tsx`](../src/client/pages/ClientsPage.tsx) & [`SettingsPage.tsx`](../src/client/pages/SettingsPage.tsx): schede tecniche dedicate 4 campi per unghie ed estetica, feedback visibile su tutti i tab, caricamento foto vincolato al consenso salvato, stato caricamento dettaglio, debounce + `AbortController`, blocco doppio clic creazione e guardia modifiche non salvate (`beforeunload` + `ConfirmDialog`).
+  - [`PublicBookingPage.tsx`](../src/client/pages/PublicBookingPage.tsx) & [`ManageAppointmentPage.tsx`](../src/client/pages/ManageAppointmentPage.tsx): chip rapidi prossimi giorni aperti, barra 3 step + scroll guidato, copia link e download `.ics`, validazione E.164 inline, slot mattina/pomeriggio e stati di caricamento.
+  - [`AppShell.tsx`](../src/client/components/AppShell.tsx), [`Modal.tsx`](../src/client/components/ui/Modal.tsx), [`PhoneInput.tsx`](../src/client/components/ui/PhoneInput.tsx), [`AuthPage.tsx`](../src/client/pages/AuthPage.tsx), [`InboxPage.tsx`](../src/client/pages/InboxPage.tsx), [`FinancePage.tsx`](../src/client/pages/FinancePage.tsx), [`AdminPage.tsx`](../src/client/pages/AdminPage.tsx), [`LandingPage.tsx`](../src/client/pages/LandingPage.tsx) & [`PrivacyPolicyPage.tsx`](../src/client/pages/PrivacyPolicyPage.tsx): focus trap modale, conferma logout, fallback copia link IG, ripristino input simulatore Nina su errore, validazione inline login/registrazione, modifica/filtri movimenti e leggibilità `/privacy` a 0 finding.
+- **Verifiche:** `npm run typecheck` (0 errori), `npm test` (**77/77 test verdi su 17/17 file**), `impeccable detect --json "src/client"` (`[]`), browser `/` e `/privacy` (`0` finding), `cf build` e `cf deploy --prebuilt --no-provision --dry-run --profile aesthetic-book`.
+
+---
+
 ## 2026-12-30 — `PRODUCT.md`, Impeccable Critique & Polish `LandingPage.tsx`
 
 - **Contesto Prodotto (`init`):** creati [`PRODUCT.md`](../PRODUCT.md) e [`.impeccable/config.json`](../.impeccable/config.json) (`buildPath: "comp"`) fissando la gerarchia `Aesthetic-Book` / `Aesthetic Planner` / `Nina`, target lancio, pricing `TBD` ed evidenze pilota reali senza testimonianze inventate.

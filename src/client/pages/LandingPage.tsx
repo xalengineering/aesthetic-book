@@ -23,6 +23,8 @@ import {
   Button,
   Card,
   PhoneInput,
+  SegmentedControl,
+  SelectField,
   Tag,
   TextAreaField,
   TextField,
@@ -104,7 +106,6 @@ const PILLARS = [
     description:
       "Messaggi automatici su WhatsApp prima del trattamento con conferma o disdetta anticipata in un tocco, così puoi riempire subito gli orari che si liberano.",
     badge: null,
-    spanClass: "lg:col-span-3",
   },
   {
     icon: Link2,
@@ -112,7 +113,6 @@ const PILLARS = [
     description:
       "Le tue clienti scelgono trattamento singolo o abbinato e orario reale direttamente da Instagram o WhatsApp, senza scaricare nessuna applicazione.",
     badge: null,
-    spanClass: "lg:col-span-3",
   },
   {
     icon: Sparkles,
@@ -120,7 +120,6 @@ const PILLARS = [
     description:
       "Si presenta con chiarezza come assistente digitale e risponde su listino e disponibilità quando lavori. Su allergie, rossore agli occhi o contestazioni si ferma subito e ti avvisa.",
     badge: { label: "In attivazione Beta", tone: "warning" as const },
-    spanClass: "lg:col-span-2",
   },
   {
     icon: TrendingUp,
@@ -128,7 +127,6 @@ const PILLARS = [
     description:
       "Panoramica automatica di entrate da agenda, spese dello studio e appuntamenti salvati rispetto ai no-show (strumento gestionale interno non fiscale).",
     badge: null,
-    spanClass: "lg:col-span-2",
   },
   {
     icon: FileHeart,
@@ -136,43 +134,73 @@ const PILLARS = [
     description:
       "Storico trattamenti, note sensibilità, consensi separati e foto prima/dopo custoditi su infrastruttura europea con accesso riservato al tuo studio.",
     badge: null,
-    spanClass: "lg:col-span-2",
   },
 ];
 
 const PLANNER_STEPS = [
   {
-    step: "01",
     title: "Segni in agenda o condividi il link",
     text: "Gestisci trattamenti singoli o combinati con durate reali e regole di preavviso decise da te.",
   },
   {
-    step: "02",
     title: "Il promemoria parte su WhatsApp",
     text: "Nel rispetto del consenso della cliente, invia il riepilogo ufficiale con pulsanti rapidi di conferma o spostamento.",
   },
   {
-    step: "03",
     title: "Lavori in cabina senza sorprese",
     text: "Agenda, storico cliente e riepilogo entrate si aggiornano automaticamente a fine trattamento.",
   },
 ];
 
-const SPECIALTIES = [
+const SPECIALTIES: Array<{
+  key: "lash" | "nail" | "aesthetics";
+  label: string;
+  title: string;
+  description: string;
+  cardTitle: string;
+  fields: Array<{ label: string; value: string }>;
+}> = [
   {
+    key: "lash",
+    label: "Lashmaker",
     title: "Lashmaker & Brow Artist",
     description:
       "Gestione refill periodici, mappature ciglia, tempi abbinati e note sensibilità organizzate cliente per cliente.",
+    cardTitle: "Scheda Ciglia · Giulia R.",
+    fields: [
+      { label: "Curvatura", value: "CC / D morbido" },
+      { label: "Lunghezze", value: "8 – 10 – 12 – 11 mm" },
+      { label: "Spessore & Colla", value: "0.07 · Lotto 04/26" },
+      { label: "Sensibilità (Art. 9)", value: "Occhio sensibile ai fumi" },
+    ],
   },
   {
+    key: "nail",
+    label: "Onicotecnica",
     title: "Onicotecniche & Nail Studio",
     description:
       "Ricostruzione, refill gel o semipermanente con servizi combinati, senza rincorrere i messaggi la sera.",
+    cardTitle: "Scheda Unghie · Martina V.",
+    fields: [
+      { label: "Forma", value: "Mandorla corta" },
+      { label: "Base & Gel", value: "Builder Lattiginoso" },
+      { label: "Durata refill", value: "75 min (abbinabile)" },
+      { label: "Note cabina", value: "Cuticole delicate" },
+    ],
   },
   {
+    key: "aesthetics",
+    label: "Estetica",
     title: "Studi Estetici Indipendenti",
     description:
       "Ordine quotidiano per cabina singola o piccoli team, riducendo le ore vuote senza assumere un centralino.",
+    cardTitle: "Scheda Estetica · Elena B.",
+    fields: [
+      { label: "Tipo pelle", value: "Mista reattiva" },
+      { label: "Trattamento", value: "Pulizia viso + Siero lenitivo" },
+      { label: "Pausa cabina", value: "30 min tra appuntamenti" },
+      { label: "Promemoria WA", value: "Attivo 24h prima" },
+    ],
   },
 ];
 
@@ -224,6 +252,7 @@ export default function LandingPage({ isAuthenticated }: Props) {
   );
   const [honeypotRef, setHoneypotRef] = useState("");
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [activeSpecialty, setActiveSpecialty] = useState<"lash" | "nail" | "aesthetics">("lash");
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -342,9 +371,9 @@ export default function LandingPage({ isAuthenticated }: Props) {
           studioName: trimmedStudio,
           email: trimmedEmail,
           category,
-          whatsappPhone: whatsappPhone.trim() || undefined,
-          instagramHandle: cleanedIg || undefined,
-          notes: trimmedNotes || undefined,
+          whatsappPhone: showOptional ? whatsappPhone.trim() || undefined : undefined,
+          instagramHandle: showOptional ? cleanedIg || undefined : undefined,
+          notes: showOptional ? trimmedNotes || undefined : undefined,
           privacy_accepted: true,
           ab_hp_ref: honeypotRef,
         }),
@@ -419,8 +448,8 @@ export default function LandingPage({ isAuthenticated }: Props) {
               <p className="truncate font-display text-base font-semibold leading-tight text-primary-strong sm:text-xl">
                 Aesthetic-Book
               </p>
-              <p className="hidden truncate text-[11px] font-medium uppercase tracking-wider text-muted sm:block">
-                Aesthetic Planner · Beauty Management
+              <p className="hidden truncate text-xs font-medium uppercase tracking-wider text-muted sm:block">
+                Aesthetic Planner · Studio Beauty
               </p>
             </div>
           </a>
@@ -526,10 +555,14 @@ export default function LandingPage({ isAuthenticated }: Props) {
               </div>
             </div>
 
-            {/* Anteprima UI Soft Beauty illustrativa (non interattiva) */}
-            <div className="space-y-4 lg:col-span-6" aria-label="Esempio illustrativo di promemoria WhatsApp e agenda">
-              <Card className="border-nude shadow-card">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+            {/* Anteprima smartphone studio (illustrativa, non interattiva) */}
+            <figure
+              className="lg:col-span-6"
+              role="img"
+              aria-label="Esempio illustrativo di promemoria WhatsApp e agenda"
+            >
+              <div className="mx-auto max-w-md rounded-[28px] border border-nude bg-card p-5 shadow-card space-y-4">
+                <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
                   <div className="flex items-center gap-2.5">
                     <div className="grid h-9 w-9 place-items-center rounded-full bg-whatsapp text-on-primary">
                       <MessageSquare className="h-4 w-4" />
@@ -537,75 +570,67 @@ export default function LandingPage({ isAuthenticated }: Props) {
                     <div>
                       <p className="text-sm font-semibold text-ink">Aesthetic Planner</p>
                       <p className="text-xs text-muted">
-                        Anteprima messaggio · esempio illustrativo
+                        Promemoria WhatsApp · esempio
                       </p>
                     </div>
                   </div>
-                  <Tag tone="success">Promemoria</Tag>
+                  <Tag tone="success">24h prima</Tag>
                 </div>
 
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none mt-4 select-none space-y-3 rounded-xl bg-canvas p-4"
+                  className="pointer-events-none select-none rounded-button bg-canvas p-3.5 space-y-2.5"
                 >
                   <p className="text-sm leading-relaxed text-ink">
                     Ciao Giulia, ti ricordiamo il tuo appuntamento per{" "}
                     <strong>Refill Extension Ciglia Volume</strong> domani alle{" "}
-                    <strong>15:30</strong>. Puoi confermare o gestire l&apos;orario qui sotto:
+                    <strong>15:30</strong>.
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success-bg px-3 py-1.5 text-xs font-medium text-success">
+                    <span className="inline-flex items-center gap-1.5 rounded-button bg-success-bg px-3 py-1.5 text-xs font-semibold text-success">
                       <Check className="h-3.5 w-3.5" />
-                      Conferma appuntamento
+                      Conferma presenza
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1.5 text-xs font-medium text-muted">
+                    <span className="inline-flex items-center gap-1.5 rounded-button bg-neutral-bg px-3 py-1.5 text-xs font-medium text-muted">
                       <CalendarClock className="h-3.5 w-3.5 text-primary" />
-                      Sposta o disdici
+                      Sposta orario
                     </span>
                   </div>
                 </div>
-              </Card>
 
-              <Card className="bg-card">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Calendar className="h-4 w-4 text-primary" />
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                      Agenda di oggi · Esempio studio
-                    </p>
+                <div className="border-t border-line pt-3 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-muted">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-primary" />
+                      Agenda di oggi
+                    </span>
+                    <span className="text-primary">Link in bio attivo</span>
                   </div>
-                  <Tag tone="info">Link in bio attivo</Tag>
-                </div>
-                <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                  <div className="rounded-xl bg-canvas p-3">
-                    <p className="text-xs font-medium text-muted">10:00 – 11:30</p>
-                    <p className="mt-0.5 text-sm font-semibold text-ink">
-                      Refill Ciglia Volume
-                    </p>
-                    <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-success">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Confermato · € 65
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-canvas p-3">
-                    <p className="text-xs font-medium text-muted">15:30 – 16:45</p>
-                    <p className="mt-0.5 text-sm font-semibold text-ink">
-                      Laminazione + Brow
-                    </p>
-                    <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary">
-                      <Clock className="h-3.5 w-3.5" />
-                      Prenotato da link bio
-                    </p>
+                  <div className="divide-y divide-line">
+                    <div className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                      <div>
+                        <p className="font-semibold text-ink">Refill Ciglia Volume</p>
+                        <p className="text-muted tabular-nums">10:00 – 11:30</p>
+                      </div>
+                      <span className="font-semibold text-success tabular-nums">Confermato · € 65</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 py-2.5 text-xs">
+                      <div>
+                        <p className="font-semibold text-ink">Laminazione + Brow</p>
+                        <p className="text-muted tabular-nums">15:30 – 16:45</p>
+                      </div>
+                      <span className="font-medium text-primary">Da link bio</span>
+                    </div>
                   </div>
                 </div>
-              </Card>
-            </div>
+              </div>
+            </figure>
           </div>
         </section>
 
         {/* I 5 pilastri */}
         <section id="pilastri" className="px-4 py-14 sm:px-6 sm:py-16">
-          <div className="mx-auto max-w-6xl">
+          <div className="mx-auto max-w-6xl space-y-8">
             <div className="max-w-2xl space-y-2">
               <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
                 I 5 pilastri del tuo studio sereno
@@ -616,22 +641,45 @@ export default function LandingPage({ isAuthenticated }: Props) {
               </p>
             </div>
 
-            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
-              {PILLARS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <Card key={item.title} className={`flex flex-col gap-3 ${item.spanClass}`}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="grid h-10 w-10 place-items-center rounded-card bg-blush text-primary">
-                        <Icon className="h-5 w-5" />
+            <div className="grid gap-8 lg:grid-cols-12">
+              <div className="space-y-6 lg:col-span-6">
+                {PILLARS.slice(0, 2).map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={item.title}
+                      className="rounded-card border border-nude bg-blush/45 p-5 sm:p-6 space-y-2.5"
+                    >
+                      <div className="flex items-center gap-2 text-primary">
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="text-xs font-semibold uppercase tracking-wide">
+                          Cuore dello studio
+                        </span>
                       </div>
-                      {item.badge && <Tag tone={item.badge.tone}>{item.badge.label}</Tag>}
+                      <h3 className="font-display text-xl font-semibold text-ink">{item.title}</h3>
+                      <p className="text-sm leading-relaxed text-muted">{item.description}</p>
                     </div>
-                    <h3 className="text-base font-semibold text-ink">{item.title}</h3>
-                    <p className="text-sm leading-relaxed text-muted">{item.description}</p>
-                  </Card>
-                );
-              })}
+                  );
+                })}
+              </div>
+
+              <div className="divide-y divide-line border-y border-line lg:col-span-6">
+                {PILLARS.slice(2).map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.title} className="py-5 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="inline-flex items-center gap-2 text-base font-semibold text-ink">
+                          <Icon className="h-4 w-4 text-primary shrink-0" />
+                          {item.title}
+                        </h3>
+                        {item.badge && <Tag tone={item.badge.tone}>{item.badge.label}</Tag>}
+                      </div>
+                      <p className="text-sm leading-relaxed text-muted">{item.description}</p>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </section>
@@ -653,41 +701,66 @@ export default function LandingPage({ isAuthenticated }: Props) {
               </p>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
-              {PLANNER_STEPS.map((item) => (
-                <Card key={item.step} className="space-y-2.5">
-                  <span className="inline-flex h-8 min-w-8 items-center justify-center rounded-full bg-primary px-2.5 text-xs font-bold text-on-primary">
-                    {item.step}
-                  </span>
+            <ol className="grid gap-8 border-t border-nude pt-6 md:grid-cols-3">
+              {PLANNER_STEPS.map((item, idx) => (
+                <li key={item.title} className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                    Passo {idx + 1}
+                  </p>
                   <h3 className="text-base font-semibold text-ink">{item.title}</h3>
                   <p className="text-sm leading-relaxed text-muted">{item.text}</p>
-                </Card>
+                </li>
               ))}
-            </div>
+            </ol>
           </div>
         </section>
 
         {/* Specialità & Prova sociale anonima */}
         <section className="px-4 py-14 sm:px-6 sm:py-16">
           <div className="mx-auto max-w-6xl space-y-8">
-            <div className="max-w-2xl space-y-2">
-              <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
-                Pensato per il tuo tipo di studio
-              </h2>
-              <p className="text-sm text-muted sm:text-base">
-                Schede tecniche modulari e durate abbinate che si adattano a chi lavora da sola
-                su appuntamento.
-              </p>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="max-w-xl space-y-2">
+                <h2 className="font-display text-2xl font-semibold text-ink sm:text-3xl">
+                  Pensato per il tuo tipo di studio
+                </h2>
+                <p className="text-sm text-muted sm:text-base">
+                  Schede tecniche modulari e durate abbinate che si adattano a chi lavora da sola
+                  su appuntamento.
+                </p>
+              </div>
+              <SegmentedControl
+                label="Scegli specialità"
+                value={activeSpecialty}
+                onChange={setActiveSpecialty}
+                options={SPECIALTIES.map((s) => ({ value: s.key, label: s.label }))}
+              />
             </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
-              {SPECIALTIES.map((spec) => (
-                <Card key={spec.title} className="space-y-2">
-                  <h3 className="font-display text-lg font-semibold text-ink">{spec.title}</h3>
-                  <p className="text-sm leading-relaxed text-muted">{spec.description}</p>
-                </Card>
-              ))}
-            </div>
+            {(() => {
+              const current =
+                SPECIALTIES.find((s) => s.key === activeSpecialty) ?? SPECIALTIES[0];
+              return (
+                <div className="grid gap-6 rounded-card border border-line bg-card p-5 sm:p-7 md:grid-cols-12 md:items-center">
+                  <div className="space-y-2 md:col-span-5">
+                    <h3 className="font-display text-xl font-semibold text-ink">{current.title}</h3>
+                    <p className="text-sm leading-relaxed text-muted">{current.description}</p>
+                  </div>
+                  <div className="border-t border-line pt-5 md:border-t-0 md:border-l md:pl-7 md:pt-0 md:col-span-7">
+                    <p className="border-b border-line pb-2 text-xs font-semibold uppercase tracking-wide text-primary">
+                      {current.cardTitle}
+                    </p>
+                    <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {current.fields.map((f) => (
+                        <div key={f.label} className="rounded-button bg-canvas px-3 py-2">
+                          <dt className="text-xs font-medium text-muted">{f.label}</dt>
+                          <dd className="text-xs font-semibold text-ink mt-0.5">{f.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                </div>
+              );
+            })()}
 
             <Card className="border-nude bg-blush/60">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -907,23 +980,18 @@ export default function LandingPage({ isAuthenticated }: Props) {
                     />
                   </div>
 
-                  <div className="grid gap-1.5">
-                    <label htmlFor="waitlist-category" className="font-medium">
-                      Specialità principale *
-                    </label>
-                    <select
-                      id="waitlist-category"
-                      value={category}
-                      onChange={(e) =>
-                        setCategory(e.target.value as "lash" | "nail" | "aesthetics")
-                      }
-                      className="min-h-[46px] w-full rounded-input border border-field bg-card px-3 py-2.5 text-ink"
-                    >
-                      <option value="lash">Lashmaker / Sopracciglia</option>
-                      <option value="nail">Onicotecnica / Nail</option>
-                      <option value="aesthetics">Estetica avanzata / Viso</option>
-                    </select>
-                  </div>
+                  <SelectField
+                    label="Specialità principale *"
+                    id="waitlist-category"
+                    value={category}
+                    onChange={(e) =>
+                      setCategory(e.target.value as "lash" | "nail" | "aesthetics")
+                    }
+                  >
+                    <option value="lash">Lashmaker / Sopracciglia</option>
+                    <option value="nail">Onicotecnica / Nail</option>
+                    <option value="aesthetics">Estetica avanzata / Viso</option>
+                  </SelectField>
 
                   <div className="border-y border-line py-2">
                     <button
@@ -1003,7 +1071,7 @@ export default function LandingPage({ isAuthenticated }: Props) {
                           clearFieldError("privacyAccepted");
                           setPrivacyAccepted(e.target.checked);
                         }}
-                        className="mt-1 h-5 w-5 shrink-0 rounded border-field text-primary"
+                        className="mt-1 h-5 w-5 shrink-0 rounded border-field accent-primary"
                       />
                       <p className="text-[13px] leading-relaxed text-muted">
                         <label htmlFor="waitlist-privacy" className="cursor-pointer">

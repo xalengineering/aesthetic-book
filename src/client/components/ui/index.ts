@@ -12,3 +12,7 @@ export { Metric, Progress } from "./Metric";
 export { PageHeader } from "./PageHeader";
 export { PhoneInput } from "./PhoneInput";
 export type { PhoneInputProps } from "./PhoneInput";
+export { Modal } from "./Modal";
+export type { ModalProps } from "./Modal";
+export { ConfirmDialog } from "./ConfirmDialog";
+export type { ConfirmDialogProps } from "./ConfirmDialog";

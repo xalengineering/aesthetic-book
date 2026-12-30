@@ -1851,12 +1851,8 @@ app.post("/api/appointments/:id/status", requireAuth, async (c) => {
       .run();
   }
 
-  // Se l'appuntamento non è più svolto (no_show, disdetta, spostato), rimuovi l'eventuale entrata collegata
-  if (
-    body.status === "no_show" ||
-    body.status === "cancelled_early" ||
-    body.status === "rescheduled"
-  ) {
+  // Se l'appuntamento viene riportato da completato a un altro stato (es. Undo o correzione), rimuovi l'eventuale entrata collegata
+  if (appt.status === "completed" && body.status !== "completed") {
     await c.env.DB.prepare(
       "DELETE FROM finance_entries WHERE appointment_id = ? AND studio_id = ?"
     )
@@ -2001,6 +1997,52 @@ app.post("/api/finance", requireAuth, async (c) => {
     .run();
 
   return c.json({ id }, 201);
+});
+
+app.put("/api/finance/:id", requireAuth, async (c) => {
+  const studioId = c.get("studioId");
+  const id = c.req.param("id");
+  const body = await c.req.json<{
+    entry_type: "income" | "expense";
+    amount_cents: number;
+    category: string;
+    occurred_on: string;
+    note?: string | null;
+  }>();
+
+  if (
+    !["income", "expense"].includes(body.entry_type) ||
+    !Number.isFinite(body.amount_cents) ||
+    body.amount_cents <= 0 ||
+    body.amount_cents > 10_000_000
+  ) {
+    return c.json({ error: "Importo e tipo sono obbligatori" }, 400);
+  }
+  if (!body.occurred_on || !/^\d{4}-\d{2}-\d{2}$/.test(body.occurred_on)) {
+    return c.json({ error: "Data movimento non valida (atteso YYYY-MM-DD)" }, 400);
+  }
+
+  const res = await c.env.DB.prepare(
+    `UPDATE finance_entries
+     SET entry_type = ?, amount_cents = ?, category = ?, occurred_on = ?, note = ?
+     WHERE id = ? AND studio_id = ?`
+  )
+    .bind(
+      body.entry_type,
+      Math.round(body.amount_cents),
+      (body.category?.trim() || "Altro").slice(0, 80),
+      body.occurred_on,
+      body.note?.trim().slice(0, 400) || null,
+      id,
+      studioId
+    )
+    .run();
+
+  if ((res.meta?.changes ?? 0) === 0) {
+    return c.json({ error: "Movimento non trovato" }, 404);
+  }
+
+  return c.json({ ok: true });
 });
 
 app.delete("/api/finance/:id", requireAuth, async (c) => {
@@ -2528,7 +2570,7 @@ app.get("/api/public/manage/:token", async (c) => {
     `SELECT a.id, a.service_id, a.service_ids_json, a.service_names_snapshot, a.starts_at, a.ends_at, a.status, a.reminder_sent_at,
             c.full_name AS client_name, COALESCE(c.wa_reminder_opt_out, 0) AS wa_reminder_opt_out,
             s.name AS studio_name, s.slug AS studio_slug,
-            s.booking_rules_json,
+            s.booking_rules_json, s.opening_hours_json,
             s.address AS studio_address, s.address_notes AS studio_address_notes,
             COALESCE(a.service_names_snapshot, sv.name, 'Trattamento') AS service_name
      FROM appointments a
@@ -2554,6 +2596,14 @@ app.get("/api/public/manage/:token", async (c) => {
     }
   } catch {
     parsedRules = {};
+  }
+  let parsedOpeningHours: Record<string, [string, string][]> | null = null;
+  try {
+    if (typeof row.opening_hours_json === "string") {
+      parsedOpeningHours = JSON.parse(row.opening_hours_json) as Record<string, [string, string][]>;
+    }
+  } catch {
+    parsedOpeningHours = null;
   }
   let parsedServiceIds: string[] = [];
   try {
@@ -2593,6 +2643,9 @@ app.get("/api/public/manage/:token", async (c) => {
         ? ((row.studio_address_notes as string | null) ?? null)
         : null,
       has_studio_address: hasStudioAddress,
+      opening_hours: parsedOpeningHours,
+      closures: Array.isArray(parsedRules.closures) ? parsedRules.closures : [],
+      closed_dates: Array.isArray(parsedRules.closed_dates) ? parsedRules.closed_dates : [],
       min_advance_hours: Number(parsedRules.min_advance_hours ?? 48),
       max_advance_days: Number(parsedRules.max_advance_days ?? 30),
       cancel_notice_hours: cancelNoticeHours,

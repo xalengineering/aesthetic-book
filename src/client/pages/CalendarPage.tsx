@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import {
   Plus,
   CheckCircle2,
@@ -9,29 +10,42 @@ import {
   Copy,
   Check,
   MessageCircle,
-  Sparkles,
+  Calendar,
   Pencil,
   Trash2,
   Ban,
+  MoreHorizontal,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 import { apiFetch, formatEuro, formatTimeIt } from "../lib/api";
 import type { AppointmentRecord, ClientRecord, ServiceItem, Studio } from "../../shared/types";
 import { computeServicesBundle, formatDurationLabel } from "../../shared/services";
-import { PageHeader, PhoneInput } from "../components/ui";
+import { getAppointmentStatusLabel, getAppointmentStatusTone } from "../../shared/status";
+import { copyToClipboard } from "../../shared/clipboard";
+import { isValidPhoneE164 } from "../../shared/phone";
+import {
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  Modal,
+  PageHeader,
+  PhoneInput,
+  SegmentedControl,
+  SelectField,
+  Tag,
+  TextField,
+} from "../components/ui";
 
 interface Props {
   studio: Studio;
 }
 
-const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  booked: { label: "Prenotato", cls: "bg-neutral-bg text-ink" },
-  reminder_sent: { label: "Promemoria inviato", cls: "bg-warning-bg text-warning" },
-  confirmed: { label: "Confermato", cls: "bg-success-bg text-success" },
-  completed: { label: "Completato", cls: "bg-info-bg text-info" },
-  cancelled_early: { label: "Disdetto in tempo", cls: "bg-neutral-bg text-muted line-through" },
-  no_show: { label: "Buca", cls: "bg-danger-bg text-danger" },
-  rescheduled: { label: "Spostato", cls: "bg-blush text-primary-strong" },
-};
+type ConfirmActionState =
+  | { type: "no_show"; appt: AppointmentRecord }
+  | { type: "cancel"; appt: AppointmentRecord }
+  | { type: "delete"; appt: AppointmentRecord };
 
 function buildWhatsAppReminderUrl(appt: AppointmentRecord, studioName: string): string | null {
   if (!appt.client_phone) return null;
@@ -64,17 +78,75 @@ function toTimeInput(d: Date): string {
   return `${hh}:${mm}`;
 }
 
+function getMondayOfWeek(d: Date): Date {
+  const res = new Date(d);
+  const dow = (res.getDay() + 6) % 7;
+  res.setDate(res.getDate() - dow);
+  res.setHours(0, 0, 0, 0);
+  return res;
+}
+
+function getDayClosureBadge(
+  dateKey: string,
+  dateObj: Date,
+  studio: Studio
+): { label: string; kind: "ferie" | "weekly" } | null {
+  const closures = studio.booking_rules?.closures ?? [];
+  for (const c of closures) {
+    if (c.start_date && c.end_date && dateKey >= c.start_date && dateKey <= c.end_date) {
+      return {
+        label: c.label?.trim() || (c.period === "full" ? "Ferie" : "Chiusura parziale"),
+        kind: "ferie",
+      };
+    }
+  }
+  const closedDates = studio.booking_rules?.closed_dates ?? [];
+  if (closedDates.includes(dateKey)) {
+    return { label: "Chiuso", kind: "ferie" };
+  }
+  const dayHours = studio.opening_hours?.[String(dateObj.getDay())] ?? [];
+  if (dayHours.length === 0) {
+    return { label: "Chiuso", kind: "weekly" };
+  }
+  return null;
+}
+
+const ONBOARDING_DISMISSED_KEY = "ab_onboarding_dismissed_v1";
+
 export default function CalendarPage({ studio }: Props) {
+  const phoneId = useId();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [view, setView] = useState<"day" | "week" | "month">("day");
   const [anchorDate, setAnchorDate] = useState(() => new Date());
   const [appointments, setAppointments] = useState<AppointmentRecord[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [copyBanner, setCopyBanner] = useState<string | null>(null);
+  const [undoToast, setUndoToast] = useState<{
+    apptId: string;
+    clientName: string;
+    prevStatus: string;
+    priceCents: number;
+  } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(ONBOARDING_DISMISSED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+
   const [showModal, setShowModal] = useState(false);
   const [editingAppt, setEditingAppt] = useState<AppointmentRecord | null>(null);
+  const [editStatus, setEditStatus] = useState<string>("booked");
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<ConfirmActionState | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
 
   // New / Edit appointment form state
   const [clientName, setClientName] = useState("");
@@ -106,16 +178,14 @@ export default function CalendarPage({ studio }: Props) {
       };
     }
     if (view === "week") {
-      const dow = (start.getDay() + 6) % 7; // Monday = 0
-      start.setDate(start.getDate() - dow);
-      start.setHours(0, 0, 0, 0);
-      end.setTime(start.getTime());
+      const mon = getMondayOfWeek(start);
+      end.setTime(mon.getTime());
       end.setDate(end.getDate() + 6);
       end.setHours(23, 59, 59, 999);
       return {
-        fromIso: start.toISOString(),
+        fromIso: mon.toISOString(),
         toIso: end.toISOString(),
-        rangeLabel: `${start.getDate()}–${end.getDate()} ${new Intl.DateTimeFormat("it-IT", {
+        rangeLabel: `${mon.getDate()}–${end.getDate()} ${new Intl.DateTimeFormat("it-IT", {
           month: "long",
         }).format(end)}`,
       };
@@ -135,6 +205,7 @@ export default function CalendarPage({ studio }: Props) {
 
   async function loadData() {
     setLoading(true);
+    setLoadError(null);
     try {
       const [apptsRes, servRes, cliRes] = await Promise.all([
         apiFetch<{ appointments: AppointmentRecord[] }>(
@@ -147,6 +218,8 @@ export default function CalendarPage({ studio }: Props) {
       setAppointments(apptsRes.appointments);
       setServices(activeServices);
       setClients(cliRes.clients);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Impossibile caricare l'agenda.");
     } finally {
       setLoading(false);
     }
@@ -156,21 +229,20 @@ export default function CalendarPage({ studio }: Props) {
     const picked = nextIds
       .map((id) => catalog.find((s) => s.id === id))
       .filter((s): s is ServiceItem => Boolean(s));
-    if (picked.length === 0) {
-      return;
-    }
+    if (picked.length === 0) return;
     const bundle = computeServicesBundle(picked);
     setDurationMinutes(String(bundle.totalDurationMinutes));
     setPriceEur((bundle.totalPriceCents / 100).toFixed(bundle.totalPriceCents % 100 === 0 ? 0 : 2));
   }
 
-  function openNewModal() {
+  function openNewModal(prefillDate?: string, prefillTime?: string, prefillClientId?: string) {
     setEditingAppt(null);
+    setEditStatus("booked");
     setClientName("");
     setClientPhone("");
-    setSelectedClientId("");
-    setDateInput(toDateInput(anchorDate));
-    setTimeInput("10:00");
+    setSelectedClientId(prefillClientId ?? "");
+    setDateInput(prefillDate ?? toDateInput(anchorDate));
+    setTimeInput(prefillTime ?? "10:00");
     setNotes("");
     setModalError(null);
     if (services.length > 0) {
@@ -186,7 +258,9 @@ export default function CalendarPage({ studio }: Props) {
   }
 
   function openEditModal(appt: AppointmentRecord) {
+    setOpenMenuId(null);
     setEditingAppt(appt);
+    setEditStatus(appt.status);
     const start = new Date(appt.starts_at);
     const end = new Date(appt.ends_at);
     const durMin = Math.max(15, Math.round((end.getTime() - start.getTime()) / 60_000) || 60);
@@ -211,12 +285,52 @@ export default function CalendarPage({ studio }: Props) {
       ? selectedServiceIds.filter((x) => x !== id)
       : [...selectedServiceIds, id];
     setSelectedServiceIds(nextIds);
-    applyBundleFromServiceIds(nextIds);
+    // In modifica preserva prezzo/durata personalizzati dall'operatrice
+    if (!editingAppt) {
+      applyBundleFromServiceIds(nextIds);
+    }
   }
 
   useEffect(() => {
     loadData();
   }, [fromIso, toIso]);
+
+  useEffect(() => {
+    const newClientId = searchParams.get("newClientId");
+    if (!newClientId || loading) return;
+    if (clients.some((c) => c.id === newClientId)) {
+      openNewModal(undefined, undefined, newClientId);
+      const next = new URLSearchParams(searchParams);
+      next.delete("newClientId");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, loading, clients]);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    function handleClose(e: MouseEvent | KeyboardEvent) {
+      if (e instanceof KeyboardEvent) {
+        if (e.key === "Escape") setOpenMenuId(null);
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-appt-menu]")) {
+        setOpenMenuId(null);
+      }
+    }
+    window.addEventListener("mousedown", handleClose);
+    window.addEventListener("keydown", handleClose);
+    return () => {
+      window.removeEventListener("mousedown", handleClose);
+      window.removeEventListener("keydown", handleClose);
+    };
+  }, [openMenuId]);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+    };
+  }, []);
 
   function shiftDate(delta: number) {
     const d = new Date(anchorDate);
@@ -226,48 +340,92 @@ export default function CalendarPage({ studio }: Props) {
     setAnchorDate(d);
   }
 
-  async function handleStatusChange(id: string, status: string) {
-    await apiFetch(`/api/appointments/${id}/status`, {
-      method: "POST",
-      body: JSON.stringify({ status }),
-    });
-    await loadData();
-  }
-
-  async function handleCancelAppointment(appt: AppointmentRecord) {
-    const ok = window.confirm(
-      `Disdire l'appuntamento di "${appt.client_name}" (${formatTimeIt(appt.starts_at)})? Resterà nello storico ma libererà l'orario.`
-    );
-    if (!ok) return;
-    await handleStatusChange(appt.id, "cancelled_early");
-  }
-
-  async function handleDeleteAppointment(appt: AppointmentRecord) {
-    const ok = window.confirm(
-      `Eliminare definitivamente l'appuntamento di "${appt.client_name}" (${formatTimeIt(appt.starts_at)})? Eventuali voci già registrate in Entrate restano intatte.`
-    );
-    if (!ok) return;
-    setDeletingId(appt.id);
+  async function handleStatusChange(
+    appt: AppointmentRecord,
+    status: string,
+    opts?: { skipUndo?: boolean }
+  ) {
+    setLoadError(null);
+    const prevStatus = appt.status;
     try {
-      await apiFetch(`/api/appointments/${appt.id}`, { method: "DELETE" });
+      await apiFetch(`/api/appointments/${appt.id}/status`, {
+        method: "POST",
+        body: JSON.stringify({ status }),
+      });
+      if (status === "completed" && !opts?.skipUndo) {
+        if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current);
+        setUndoToast({
+          apptId: appt.id,
+          clientName: appt.client_name || "Cliente",
+          prevStatus,
+          priceCents: appt.price_cents,
+        });
+        undoTimerRef.current = window.setTimeout(() => setUndoToast(null), 7000);
+      } else if (opts?.skipUndo) {
+        setUndoToast(null);
+      }
       await loadData();
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Impossibile aggiornare lo stato.");
+    }
+  }
+
+  async function executeConfirmAction() {
+    if (!confirmAction) return;
+    setConfirmLoading(true);
+    setLoadError(null);
+    try {
+      if (confirmAction.type === "no_show") {
+        await apiFetch(`/api/appointments/${confirmAction.appt.id}/status`, {
+          method: "POST",
+          body: JSON.stringify({ status: "no_show" }),
+        });
+      } else if (confirmAction.type === "cancel") {
+        await apiFetch(`/api/appointments/${confirmAction.appt.id}/status`, {
+          method: "POST",
+          body: JSON.stringify({ status: "cancelled_early" }),
+        });
+      } else {
+        await apiFetch(`/api/appointments/${confirmAction.appt.id}`, { method: "DELETE" });
+      }
+      setConfirmAction(null);
+      setOpenMenuId(null);
+      await loadData();
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Operazione non riuscita.");
     } finally {
-      setDeletingId(null);
+      setConfirmLoading(false);
     }
   }
 
   async function handleSaveAppointment(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
     setModalError(null);
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateInput) || !/^\d{2}:\d{2}$/.test(timeInput)) {
+      setModalError("Inserisci una data e un orario validi.");
+      return;
+    }
+    const localDt = new Date(`${dateInput}T${timeInput}:00`);
+    if (Number.isNaN(localDt.getTime())) {
+      setModalError("Data o orario non validi. Controlla i valori inseriti.");
+      return;
+    }
+    if (!editingAppt && !selectedClientId && clientPhone.trim() && !isValidPhoneE164(clientPhone)) {
+      setModalError("Numero WhatsApp incompleto o non valido.");
+      return;
+    }
+    const parsedPriceEur = parseFloat(priceEur.replace(",", "."));
+    if (!Number.isFinite(parsedPriceEur) || parsedPriceEur < 0) {
+      setModalError("Inserisci un prezzo valido (es. 50 o 55,50).");
+      return;
+    }
+
+    setSaving(true);
     try {
-      const localDt = new Date(`${dateInput}T${timeInput}:00`);
       const parsedDuration = Math.max(5, Math.min(720, Math.round(Number(durationMinutes) || 60)));
       const endDt = new Date(localDt.getTime() + parsedDuration * 60_000);
-      const parsedPriceEur = parseFloat(priceEur.replace(",", "."));
-      const priceCents = Number.isFinite(parsedPriceEur) && parsedPriceEur >= 0
-        ? Math.round(parsedPriceEur * 100)
-        : 0;
+      const priceCents = Math.round(parsedPriceEur * 100);
 
       if (editingAppt) {
         await apiFetch(`/api/appointments/${editingAppt.id}`, {
@@ -281,6 +439,12 @@ export default function CalendarPage({ studio }: Props) {
             notes: notes || null,
           }),
         });
+        if (editStatus && editStatus !== editingAppt.status) {
+          await apiFetch(`/api/appointments/${editingAppt.id}/status`, {
+            method: "POST",
+            body: JSON.stringify({ status: editStatus }),
+          });
+        }
       } else {
         await apiFetch("/api/appointments", {
           method: "POST",
@@ -311,438 +475,876 @@ export default function CalendarPage({ studio }: Props) {
     }
   }
 
-  function copyManageLink(appt: AppointmentRecord) {
+  async function copyManageLink(appt: AppointmentRecord) {
     const url = `${window.location.origin}/m/${appt.manage_token}`;
-    navigator.clipboard.writeText(url);
-    setCopiedId(appt.id);
-    setTimeout(() => setCopiedId(null), 2000);
+    const ok = await copyToClipboard(url);
+    if (ok) {
+      setCopyBanner(null);
+      setCopiedId(appt.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } else {
+      setCopyBanner(`Copia bloccata dal browser. Link cliente: ${url}`);
+    }
+  }
+
+  const sortedAppointments = useMemo(
+    () =>
+      [...appointments].sort(
+        (a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()
+      ),
+    [appointments]
+  );
+
+  const appointmentsByDate = useMemo(() => {
+    const map = new Map<string, AppointmentRecord[]>();
+    for (const appt of sortedAppointments) {
+      const key = toDateInput(new Date(appt.starts_at));
+      const list = map.get(key) ?? [];
+      list.push(appt);
+      map.set(key, list);
+    }
+    return map;
+  }, [sortedAppointments]);
+
+  const weekDays = useMemo(() => {
+    const mon = getMondayOfWeek(anchorDate);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(mon);
+      d.setDate(mon.getDate() + i);
+      const key = toDateInput(d);
+      return {
+        date: d,
+        key,
+        shortLabel: new Intl.DateTimeFormat("it-IT", { weekday: "short" }).format(d),
+        fullLabel: new Intl.DateTimeFormat("it-IT", {
+          weekday: "long",
+          day: "numeric",
+          month: "short",
+        }).format(d),
+        items: appointmentsByDate.get(key) ?? [],
+      };
+    });
+  }, [anchorDate, appointmentsByDate]);
+
+  const monthCells = useMemo(() => {
+    const year = anchorDate.getFullYear();
+    const month = anchorDate.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const leadingEmpty = (firstDay.getDay() + 6) % 7;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells: Array<{ key: string; date: Date; dayNumber: number; items: AppointmentRecord[] } | null> = [];
+    for (let i = 0; i < leadingEmpty; i += 1) {
+      cells.push(null);
+    }
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const d = new Date(year, month, day);
+      const key = toDateInput(d);
+      cells.push({
+        key,
+        date: d,
+        dayNumber: day,
+        items: appointmentsByDate.get(key) ?? [],
+      });
+    }
+    return cells;
+  }, [anchorDate, appointmentsByDate]);
+
+  const activeCount = useMemo(
+    () =>
+      appointments.filter(
+        (a) => a.status !== "cancelled_early" && a.status !== "no_show"
+      ).length,
+    [appointments]
+  );
+
+  function renderAppointmentCard(appt: AppointmentRecord, showDatePrefix: boolean) {
+    const isCancelled = appt.status === "cancelled_early";
+    const isClosed = isCancelled || appt.status === "completed" || appt.status === "no_show";
+    const canConfirm = appt.status === "booked" || appt.status === "reminder_sent";
+    const canComplete = appt.status === "confirmed";
+    const waUrl = !isClosed ? buildWhatsAppReminderUrl(appt, studio.name) : null;
+    const menuOpen = openMenuId === appt.id;
+
+    return (
+      <Card key={appt.id} className="space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
+              <span className="font-semibold text-ink tabular-nums">
+                {showDatePrefix &&
+                  `${new Intl.DateTimeFormat("it-IT", {
+                    weekday: "short",
+                    day: "2-digit",
+                    month: "2-digit",
+                  }).format(new Date(appt.starts_at))} · `}
+                {formatTimeIt(appt.starts_at)} – {formatTimeIt(appt.ends_at)}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 mt-1">
+              <Link
+                to={`/clients?id=${encodeURIComponent(appt.client_id)}`}
+                className="text-base font-bold text-ink hover:text-primary underline-offset-2 hover:underline truncate"
+                title="Apri scheda cliente"
+              >
+                {appt.client_name}
+              </Link>
+              {appt.client_has_allergies && (
+                <Tag tone="danger" className="inline-flex items-center gap-1">
+                  <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                  Allergie
+                </Tag>
+              )}
+            </div>
+            <p className="text-xs text-muted">
+              {appt.service_name || "Trattamento"} ·{" "}
+              <span className="font-semibold text-ink tabular-nums">
+                {formatEuro(appt.price_cents)}
+              </span>
+              {appt.client_phone && <span className="text-muted"> · {appt.client_phone}</span>}
+            </p>
+            {appt.notes && <p className="text-xs text-muted mt-1 italic">"{appt.notes}"</p>}
+          </div>
+          <Tag tone={getAppointmentStatusTone(appt.status)} className={isCancelled ? "line-through" : ""}>
+            {getAppointmentStatusLabel(appt.status)}
+          </Tag>
+        </div>
+
+        {/* Azioni: max 1 primaria + WhatsApp + menu compatto Altro (senza layout shift) */}
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line">
+          {canConfirm && (
+            <Button
+              variant="success"
+              onClick={() => handleStatusChange(appt, "confirmed")}
+              className="px-3 py-1.5 text-xs"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Conferma
+            </Button>
+          )}
+          {canComplete && (
+            <Button
+              variant="info"
+              onClick={() => handleStatusChange(appt, "completed")}
+              className="px-3 py-1.5 text-xs tabular-nums"
+            >
+              Completa (+{formatEuro(appt.price_cents)})
+            </Button>
+          )}
+          {waUrl && (
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-button text-xs font-semibold bg-whatsapp text-white hover:brightness-110 transition no-underline"
+              title="Apri WhatsApp con messaggio e link di conferma già pronti"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              WhatsApp
+            </a>
+          )}
+          <div className="relative ml-auto" data-appt-menu>
+            <button
+              type="button"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              aria-label="Altre azioni appuntamento"
+              onClick={() => setOpenMenuId(menuOpen ? null : appt.id)}
+              className="min-h-11 inline-flex items-center gap-1 px-3 py-1.5 rounded-button text-xs font-medium bg-neutral-bg text-ink hover:brightness-95 transition"
+            >
+              <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+              Altro
+            </button>
+            {menuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 bottom-full z-20 mb-1.5 w-52 rounded-card border border-line bg-card p-1.5 shadow-lg space-y-1"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => openEditModal(appt)}
+                  className="min-h-11 w-full flex items-center gap-2 rounded-button px-3 py-2 text-left text-xs font-medium text-ink hover:bg-neutral-bg"
+                >
+                  <Pencil className="w-3.5 h-3.5 shrink-0" />
+                  Modifica / Sposta
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => copyManageLink(appt)}
+                  className="min-h-11 w-full flex items-center gap-2 rounded-button px-3 py-2 text-left text-xs font-medium text-ink hover:bg-neutral-bg"
+                >
+                  {copiedId === appt.id ? (
+                    <Check className="w-3.5 h-3.5 shrink-0 text-success" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  {copiedId === appt.id ? "Link copiato" : "Copia link cliente"}
+                </button>
+                {!isClosed && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => setConfirmAction({ type: "no_show", appt })}
+                      className="min-h-11 w-full flex items-center gap-2 rounded-button px-3 py-2 text-left text-xs font-medium text-danger hover:bg-danger-bg"
+                    >
+                      <XCircle className="w-3.5 h-3.5 shrink-0" />
+                      Segna Buca
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => setConfirmAction({ type: "cancel", appt })}
+                      className="min-h-11 w-full flex items-center gap-2 rounded-button px-3 py-2 text-left text-xs font-medium text-warning hover:bg-warning-bg"
+                    >
+                      <Ban className="w-3.5 h-3.5 shrink-0" />
+                      Disdici
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => setConfirmAction({ type: "delete", appt })}
+                  className="min-h-11 w-full flex items-center gap-2 rounded-button px-3 py-2 text-left text-xs font-medium text-danger hover:bg-danger-bg"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  Elimina
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </Card>
+    );
+  }
+
+  const anchorKey = toDateInput(anchorDate);
+  const anchorClosure = getDayClosureBadge(anchorKey, anchorDate, studio);
+  const selectedDayAppointments = appointmentsByDate.get(anchorKey) ?? [];
+
+  function dismissOnboarding() {
+    setOnboardingDismissed(true);
+    try {
+      window.localStorage.setItem(ONBOARDING_DISMISSED_KEY, "1");
+    } catch {
+      // ignore storage errors
+    }
   }
 
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow={`${studio.name} · Pilota`} title="La tua agenda" description="Organizza gli appuntamenti del tuo studio." />
-      {/* View Switcher + Date Nav */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex bg-card border border-line rounded-card p-1">
-          {(["day", "week", "month"] as const).map((v) => (
-            <button
-              key={v}
-              onClick={() => setView(v)}
-              className={`min-h-11 px-3 py-1.5 rounded-button text-xs font-medium transition ${
-                view === v ? "bg-primary text-white" : "text-muted hover:bg-neutral-bg"
-              }`}
-            >
-              {v === "day" ? "Giorno" : v === "week" ? "Settimana" : "Mese"}
-            </button>
-          ))}
-        </div>
+      <PageHeader
+        eyebrow={`${activeCount} ${activeCount === 1 ? "appuntamento attivo" : "appuntamenti attivi"}`}
+        title="La tua agenda"
+        description="Organizza gli appuntamenti del tuo studio."
+      />
 
-        <button
-          onClick={openNewModal}
-          className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2 rounded-button bg-primary hover:bg-primary-strong text-white text-xs font-semibold shadow-xs"
+      {!onboardingDismissed && (
+        <Card className="border-nude bg-blush/60 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold uppercase text-primary">Primi passi nello studio</p>
+              <p className="text-xs text-muted mt-0.5">
+                Tre azioni rapide per iniziare a ricevere prenotazioni senza buchi in agenda.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={dismissOnboarding}
+              aria-label="Chiudi guida iniziale"
+              className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-button text-muted hover:bg-card hover:text-ink"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3 text-xs">
+            <Link
+              to="/settings"
+              className="rounded-button border border-line bg-card p-3 hover:border-primary transition no-underline"
+            >
+              <p className="font-semibold text-ink">1. Orari e listino</p>
+              <p className="text-muted mt-0.5">Verifica trattamenti, prezzi e ferie in Studio.</p>
+            </Link>
+            <button
+              type="button"
+              onClick={async () => {
+                const url = `${window.location.origin}/b/${studio.slug}`;
+                const ok = await copyToClipboard(url);
+                setCopyBanner(
+                  ok
+                    ? "Link prenotazione copiato! Incollalo nella bio Instagram."
+                    : `Copia manualmente il tuo link bio: ${url}`
+                );
+              }}
+              className="min-h-11 rounded-button border border-line bg-card p-3 text-left hover:border-primary transition"
+            >
+              <p className="font-semibold text-ink">2. Copia link Bio IG</p>
+              <p className="text-muted mt-0.5">Condividi /b/{studio.slug} su Instagram.</p>
+            </button>
+            <Link
+              to="/inbox"
+              className="rounded-button border border-line bg-card p-3 hover:border-primary transition no-underline"
+            >
+              <p className="font-semibold text-ink">3. Prova l&apos;assistente</p>
+              <p className="text-muted mt-0.5">Testa {studio.assistant_name} in Posta prima di partire.</p>
+            </Link>
+          </div>
+        </Card>
+      )}
+
+      {copyBanner && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-card border border-nude bg-blush px-4 py-2.5 text-xs text-ink"
         >
+          <span className="break-all">{copyBanner}</span>
+          <button
+            type="button"
+            onClick={() => setCopyBanner(null)}
+            aria-label="Chiudi avviso"
+            className="min-h-11 min-w-11 grid place-items-center text-muted hover:text-ink"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {undoToast && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-info/30 bg-info-bg px-4 py-2.5 text-xs text-ink"
+        >
+          <span>
+            Appuntamento di <strong>{undoToast.clientName}</strong> completato (+
+            {formatEuro(undoToast.priceCents)} registrati in Entrate).
+          </span>
+          <Button
+            variant="neutral"
+            onClick={() =>
+              handleStatusChange(
+                { id: undoToast.apptId, status: "completed", client_name: undoToast.clientName, price_cents: undoToast.priceCents } as AppointmentRecord,
+                undoToast.prevStatus,
+                { skipUndo: true }
+              )
+            }
+            className="px-3 py-1.5 text-xs"
+          >
+            Annulla
+          </Button>
+        </div>
+      )}
+
+      {/* View Switcher + New CTA */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedControl
+          label="Vista agenda"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "day", label: "Giorno" },
+            { value: "week", label: "Settimana" },
+            { value: "month", label: "Mese" },
+          ]}
+        />
+
+        <Button variant="primary" onClick={() => openNewModal()} className="text-xs">
           <Plus className="w-4 h-4" />
           Nuovo appuntamento
-        </button>
+        </Button>
       </div>
 
       {/* Period Navigator */}
-      <div className="flex items-center justify-between bg-card rounded-card border border-line px-3 py-2.5">
+      <Card className="px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between">
         <button
+          type="button"
+          aria-label="Periodo precedente"
           onClick={() => shiftDate(-1)}
-          className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:bg-neutral-bg"
+          className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:bg-neutral-bg hover:text-ink"
         >
-          <ChevronLeft className="w-5 h-5" />
+          <ChevronLeft className="w-5 h-5" aria-hidden="true" />
         </button>
         <div className="text-center">
           <p className="text-sm font-semibold capitalize text-ink">{rangeLabel}</p>
           <button
+            type="button"
             onClick={() => setAnchorDate(new Date())}
-            className="inline-flex items-center justify-center px-2 py-1 text-[11px] font-medium text-primary hover:underline"
+            className="min-h-11 inline-flex items-center justify-center px-2 text-xs font-medium text-primary hover:underline"
           >
             Torna a oggi
           </button>
         </div>
         <button
+          type="button"
+          aria-label="Periodo successivo"
           onClick={() => shiftDate(1)}
-          className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:bg-neutral-bg"
+          className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted transition hover:bg-neutral-bg hover:text-ink"
         >
-          <ChevronRight className="w-5 h-5" />
+          <ChevronRight className="w-5 h-5" aria-hidden="true" />
         </button>
-      </div>
+      </Card>
 
-      {/* Appointments List */}
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-danger/30 bg-danger-bg px-4 py-3 text-xs text-danger"
+        >
+          <span>{loadError}</span>
+          <Button variant="danger" onClick={loadData} className="px-3 py-1.5 text-xs">
+            Riprova
+          </Button>
+        </div>
+      )}
+
+      {/* Views */}
       {loading ? (
-        <div className="text-center py-12 text-muted text-sm">Caricamento agenda...</div>
-      ) : appointments.length === 0 ? (
-        <div className="bg-card rounded-card border border-dashed border-field p-8 text-center">
-          <Sparkles className="w-8 h-8 text-nude mx-auto mb-2" />
-          <p className="text-sm font-medium text-ink">
-            Nessun appuntamento in questo periodo
-          </p>
-          <p className="text-xs text-muted mt-1">
-            Aggiungi un appuntamento o condividi il tuo link{" "}
-            <span className="font-mono text-primary">/b/{studio.slug}</span> su Instagram.
-          </p>
+        <Card className="text-center py-10 text-muted text-sm">Caricamento agenda...</Card>
+      ) : view === "day" ? (
+        <>
+          {anchorClosure && (
+            <div className="rounded-card border border-warning/30 bg-warning-bg px-4 py-2.5 text-xs font-medium text-warning">
+              Giornata segnata come <strong>{anchorClosure.label}</strong> nelle regole dello studio.
+            </div>
+          )}
+          {sortedAppointments.length === 0 ? (
+            <Card>
+              <EmptyState
+                icon={Calendar}
+                title={anchorClosure ? `Studio ${anchorClosure.label.toLowerCase()}` : "Giornata libera"}
+                description={`Nessun appuntamento fissato per questa data. Aggiungine uno o condividi /b/${studio.slug} su Instagram.`}
+                action={
+                  <Button variant="secondary" onClick={() => openNewModal()}>
+                    <Plus className="w-4 h-4" />
+                    Aggiungi appuntamento
+                  </Button>
+                }
+              />
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {sortedAppointments.map((appt, index) => {
+                const prev = index > 0 ? sortedAppointments[index - 1] : null;
+                const gapMinutes = prev
+                  ? Math.round(
+                      (new Date(appt.starts_at).getTime() - new Date(prev.ends_at).getTime()) /
+                        60_000
+                    )
+                  : 0;
+                return (
+                  <React.Fragment key={appt.id}>
+                    {prev && gapMinutes >= 30 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-dashed border-nude bg-blush/40 px-4 py-2.5 text-xs">
+                        <span className="text-muted tabular-nums">
+                          Spazio libero ·{" "}
+                          <strong className="text-ink">
+                            {formatTimeIt(prev.ends_at)} – {formatTimeIt(appt.starts_at)}
+                          </strong>{" "}
+                          ({formatDurationLabel(gapMinutes)})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openNewModal(
+                              toDateInput(new Date(prev.ends_at)),
+                              toTimeInput(new Date(prev.ends_at))
+                            )
+                          }
+                          className="min-h-11 px-2.5 font-semibold text-primary hover:underline"
+                        >
+                          + Prenota in questo spazio
+                        </button>
+                      </div>
+                    )}
+                    {renderAppointmentCard(appt, false)}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          )}
+        </>
+      ) : view === "week" ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-7 gap-1.5">
+            {weekDays.map((day) => {
+              const isSelected = day.key === anchorKey;
+              const closure = getDayClosureBadge(day.key, day.date, studio);
+              return (
+                <button
+                  key={day.key}
+                  type="button"
+                  onClick={() => setAnchorDate(day.date)}
+                  className={`min-h-11 rounded-card border p-2 text-center transition ${
+                    isSelected
+                      ? "border-primary bg-blush"
+                      : closure
+                        ? "border-line bg-neutral-bg/60 hover:border-nude"
+                        : "border-line bg-card hover:border-nude"
+                  }`}
+                >
+                  <span className="block text-[11px] uppercase text-muted">{day.shortLabel}</span>
+                  <span className="block text-sm font-bold text-ink tabular-nums">
+                    {day.date.getDate()}
+                  </span>
+                  <span className="mt-0.5 inline-block text-[11px] font-semibold text-primary tabular-nums">
+                    {day.items.length > 0 ? `${day.items.length}` : closure ? "×" : "·"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase text-muted capitalize">
+                  {new Intl.DateTimeFormat("it-IT", {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                  }).format(anchorDate)}
+                </p>
+                {anchorClosure && (
+                  <Tag tone="warning" className="mt-1">
+                    {anchorClosure.label}
+                  </Tag>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => openNewModal(anchorKey, "10:00")}
+                  className="text-xs"
+                >
+                  + Aggiungi
+                </Button>
+                <Button variant="neutral" onClick={() => setView("day")} className="text-xs">
+                  Apri vista Giorno
+                </Button>
+              </div>
+            </div>
+            {selectedDayAppointments.length === 0 ? (
+              <p className="text-xs text-muted">Nessun appuntamento in questa giornata.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {selectedDayAppointments.map((appt) => renderAppointmentCard(appt, false))}
+              </div>
+            )}
+          </Card>
         </div>
       ) : (
-        <div className="space-y-3">
-          {appointments.map((appt) => {
-            const badge = STATUS_BADGE[appt.status] || STATUS_BADGE.booked;
-            return (
-              <div
-                key={appt.id}
-                className="bg-card rounded-card border border-line p-4 shadow-2xs space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2 text-xs text-muted">
-                      <Clock className="w-3.5 h-3.5 text-primary" />
-                      <span className="font-semibold text-ink">
-                        {view !== "day" &&
-                          `${new Intl.DateTimeFormat("it-IT", {
-                            weekday: "short",
-                            day: "2-digit",
-                            month: "2-digit",
-                          }).format(new Date(appt.starts_at))} · `}
-                        {formatTimeIt(appt.starts_at)} – {formatTimeIt(appt.ends_at)}
-                      </span>
-                    </div>
-                    <h3 className="text-base font-bold text-ink mt-1">{appt.client_name}</h3>
-                    <p className="text-xs text-muted">
-                      {appt.service_name || "Trattamento"} ·{" "}
-                      <span className="font-semibold text-ink">
-                        {formatEuro(appt.price_cents)}
-                      </span>
-                      {appt.client_phone && (
-                        <span className="text-muted"> · {appt.client_phone}</span>
-                      )}
-                    </p>
-                    {appt.notes && (
-                      <p className="text-xs text-muted mt-1 italic">"{appt.notes}"</p>
-                    )}
-                  </div>
-                  <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${badge.cls}`}>
-                    {badge.label}
-                  </span>
+        <div className="space-y-4">
+          <Card className="space-y-3">
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase text-muted">
+              {["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"].map((d) => (
+                <div key={d} className="py-1">
+                  {d}
                 </div>
-
-                {/* Quick Actions */}
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-line">
-                  {appt.status !== "confirmed" &&
-                    appt.status !== "completed" &&
-                    appt.status !== "cancelled_early" && (
-                    <button
-                      onClick={() => handleStatusChange(appt.id, "confirmed")}
-                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-success-bg text-success hover:brightness-95 transition"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      Conferma
-                    </button>
-                  )}
-                  {appt.status !== "completed" && appt.status !== "cancelled_early" && (
-                    <button
-                      onClick={() => handleStatusChange(appt.id, "completed")}
-                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-info-bg text-info hover:brightness-95 transition"
-                    >
-                      Completa (+{formatEuro(appt.price_cents)})
-                    </button>
-                  )}
-                  {appt.status !== "no_show" &&
-                    appt.status !== "completed" &&
-                    appt.status !== "cancelled_early" && (
-                    <button
-                      onClick={() => handleStatusChange(appt.id, "no_show")}
-                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-danger-bg text-danger hover:brightness-95 transition"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      Segna Buca
-                    </button>
-                  )}
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1.5">
+              {monthCells.map((cell, idx) => {
+                if (!cell) {
+                  return <div key={`empty-${idx}`} className="min-h-14 rounded-button bg-canvas/50" />;
+                }
+                const isToday = cell.key === toDateInput(new Date());
+                const isSelected = cell.key === anchorKey;
+                const closure = getDayClosureBadge(cell.key, cell.date, studio);
+                return (
                   <button
+                    key={cell.key}
                     type="button"
-                    onClick={() => openEditModal(appt)}
-                    className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium bg-neutral-bg text-ink hover:bg-line transition"
+                    onClick={() => setAnchorDate(cell.date)}
+                    className={`min-h-14 rounded-button border p-1.5 flex flex-col items-center justify-between transition ${
+                      isSelected
+                        ? "border-primary bg-blush"
+                        : closure
+                          ? "border-line bg-neutral-bg/50 hover:border-nude"
+                          : isToday
+                            ? "border-nude bg-card"
+                            : "border-line bg-card hover:border-nude"
+                    }`}
                   >
-                    <Pencil className="w-3.5 h-3.5" />
-                    Modifica / Sposta
-                  </button>
-                  {appt.status !== "cancelled_early" &&
-                    appt.status !== "completed" &&
-                    appt.status !== "no_show" && (
-                      <button
-                        type="button"
-                        onClick={() => handleCancelAppointment(appt)}
-                        className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium border border-warning/30 bg-warning-bg text-warning hover:brightness-95 transition"
-                      >
-                        <Ban className="w-3.5 h-3.5" />
-                        Disdici
-                      </button>
+                    <span
+                      className={`text-xs font-semibold tabular-nums ${
+                        isToday ? "text-primary" : "text-ink"
+                      }`}
+                    >
+                      {cell.dayNumber}
+                    </span>
+                    {cell.items.length > 0 ? (
+                      <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-on-primary tabular-nums">
+                        {cell.items.length}
+                      </span>
+                    ) : closure ? (
+                      <span className="text-[10px] text-muted">{closure.kind === "ferie" ? "Ferie" : "Chiuso"}</span>
+                    ) : (
+                      <span className="text-[10px] text-muted">·</span>
                     )}
-                  {(() => {
-                    const isActive =
-                      appt.status !== "cancelled_early" &&
-                      appt.status !== "completed" &&
-                      appt.status !== "no_show";
-                    const waUrl = isActive ? buildWhatsAppReminderUrl(appt, studio.name) : null;
-                    if (!waUrl) return null;
-                    return (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-semibold bg-whatsapp text-white hover:opacity-90 transition"
-                        title="Apri WhatsApp con messaggio e link di conferma già pronti"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        Invia WhatsApp
-                      </a>
-                    );
-                  })()}
-                  <div className="ml-auto flex items-center gap-1.5">
-                    <button
-                      onClick={() => copyManageLink(appt)}
-                      className="min-h-11 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-button text-xs font-medium text-ink bg-neutral-bg hover:bg-line transition"
-                      title="Link per la cliente (conferma o sposta senza app)"
-                    >
-                      {copiedId === appt.id ? (
-                        <Check className="w-3.5 h-3.5 text-success" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      {copiedId === appt.id ? "Copiato" : "Link cliente"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deletingId === appt.id}
-                      onClick={() => handleDeleteAppointment(appt)}
-                      className="grid min-h-11 min-w-11 place-items-center rounded-button text-muted hover:text-danger hover:bg-danger-bg transition disabled:opacity-50"
-                      title="Elimina definitivamente appuntamento"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold uppercase text-muted capitalize">
+                  {new Intl.DateTimeFormat("it-IT", {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                  }).format(anchorDate)}
+                </p>
+                {anchorClosure && (
+                  <Tag tone="warning" className="mt-1">
+                    {anchorClosure.label}
+                  </Tag>
+                )}
               </div>
-            );
-          })}
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={() => openNewModal(anchorKey, "10:00")}
+                  className="text-xs"
+                >
+                  + Aggiungi
+                </Button>
+                <Button variant="neutral" onClick={() => setView("day")} className="text-xs">
+                  Apri vista Giorno
+                </Button>
+              </div>
+            </div>
+            {selectedDayAppointments.length === 0 ? (
+              <p className="text-xs text-muted">Nessun appuntamento in questa giornata.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {selectedDayAppointments.map((appt) => renderAppointmentCard(appt, false))}
+              </div>
+            )}
+          </Card>
         </div>
       )}
 
       {/* New / Edit Appointment Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-card w-full sm:max-w-md rounded-t-3xl sm:rounded-[20px] p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-ink">
-                {editingAppt
-                  ? `Modifica appuntamento · ${editingAppt.client_name}`
-                  : "Nuovo Appuntamento"}
-              </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowModal(false);
-                  setEditingAppt(null);
-                  setModalError(null);
-                }}
-                className="min-h-11 min-w-11 text-muted hover:text-ink text-sm"
-              >
-                Chiudi
-              </button>
-            </div>
+      <Modal
+        open={showModal}
+        onClose={() => {
+          setShowModal(false);
+          setEditingAppt(null);
+          setModalError(null);
+        }}
+        title={
+          editingAppt
+            ? `Modifica appuntamento · ${editingAppt.client_name}`
+            : "Nuovo Appuntamento"
+        }
+      >
+        {modalError && (
+          <div
+            role="alert"
+            className="mb-3 rounded-card bg-danger-bg border border-danger/30 text-danger text-xs p-3 font-medium"
+          >
+            {modalError}
+          </div>
+        )}
 
-            {modalError && (
-              <div className="rounded-card bg-danger-bg border border-danger/30 text-danger text-xs p-3 font-medium">
-                {modalError}
-              </div>
-            )}
+        <form onSubmit={handleSaveAppointment} className="space-y-3.5">
+          {!editingAppt && clients.length > 0 && (
+            <SelectField
+              label="Cliente esistente (oppure lascia vuoto per crearne una nuova)"
+              value={selectedClientId}
+              onChange={(e) => setSelectedClientId(e.target.value)}
+            >
+              <option value="">+ Nuova cliente</option>
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.full_name} {c.phone_e164 ? `(${c.phone_e164})` : ""}
+                </option>
+              ))}
+            </SelectField>
+          )}
 
-            <form onSubmit={handleSaveAppointment} className="space-y-3.5">
-              {!editingAppt && clients.length > 0 && (
-                <div>
-                  <label className="block text-xs font-medium text-muted mb-1">
-                    Cliente esistente (oppure lascia vuoto per crearne una nuova)
-                  </label>
-                  <select
-                    value={selectedClientId}
-                    onChange={(e) => setSelectedClientId(e.target.value)}
-                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm bg-card"
-                  >
-                    <option value="">+ Nuova cliente</option>
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.full_name} {c.phone_e164 ? `(${c.phone_e164})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {!editingAppt && !selectedClientId && (
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-medium text-muted mb-1">
-                      Nome e cognome *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={clientName}
-                      onChange={(e) => setClientName(e.target.value)}
-                      placeholder="Giulia Rossi"
-                      className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-muted mb-1">
-                      WhatsApp (per promemoria 24h)
-                    </label>
-                    <PhoneInput
-                      value={clientPhone}
-                      onChange={setClientPhone}
-                      placeholder="333 1234567"
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-medium text-muted">
-                    Trattamenti (puoi selezionarne più di uno)
-                  </label>
-                  {selectedServiceIds.length > 0 && (
-                    <span className="text-[11px] font-semibold text-primary">
-                      {selectedServiceIds.length} selezionat
-                      {selectedServiceIds.length === 1 ? "o" : "i"}
-                    </span>
-                  )}
-                </div>
-                {services.length === 0 ? (
-                  <p className="text-xs text-muted">Nessun trattamento configurato nel listino.</p>
-                ) : (
-                  <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
-                    {services.map((s) => {
-                      const active = selectedServiceIds.includes(s.id);
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => toggleModalService(s.id)}
-                          className={`w-full text-left px-3 py-2 rounded-input border text-xs flex items-center justify-between gap-2 transition ${
-                            active
-                              ? "border-primary bg-blush text-ink"
-                              : "border-line bg-card text-muted hover:border-nude"
-                          }`}
-                        >
-                          <div className="min-w-0">
-                            <p className="font-semibold text-ink truncate">{s.name}</p>
-                            <p className="text-[11px] text-muted">
-                              {formatEuro(s.price_cents)} · {s.duration_minutes} min
-                              {s.addon_duration_minutes
-                                ? ` (+${s.addon_duration_minutes} min se abbinato)`
-                                : ""}
-                            </p>
-                          </div>
-                          <span
-                            className={`size-5 shrink-0 rounded-full border grid place-items-center ${
-                              active
-                                ? "bg-primary border-primary text-white"
-                                : "border-field text-transparent"
-                            }`}
-                          >
-                            <Check className="w-3 h-3" strokeWidth={2.4} />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-muted mb-1">Data *</label>
-                  <input
-                    type="date"
-                    required
-                    value={dateInput}
-                    onChange={(e) => setDateInput(e.target.value)}
-                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-muted mb-1">Ora *</label>
-                  <input
-                    type="time"
-                    required
-                    value={timeInput}
-                    onChange={(e) => setTimeInput(e.target.value)}
-                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-muted mb-1">
-                    Durata (minuti) *
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={720}
-                    required
-                    value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(e.target.value)}
-                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
-                  />
-                  <p className="text-[11px] text-muted mt-0.5">
-                    {formatDurationLabel(Number(durationMinutes) || 0)}
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-muted mb-1">
-                    Prezzo (€) *
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    required
-                    value={priceEur}
-                    onChange={(e) => setPriceEur(e.target.value)}
-                    className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-muted mb-1">Note</label>
-                <input
-                  type="text"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Es. ha già ciglia fatte altrove"
-                  className="w-full min-h-[46px] rounded-input border border-field px-3 py-2.5 text-sm"
+          {!editingAppt && !selectedClientId && (
+            <div className="space-y-3">
+              <TextField
+                label="Nome e cognome *"
+                type="text"
+                required
+                value={clientName}
+                onChange={(e) => setClientName(e.target.value)}
+                placeholder="Giulia Rossi"
+              />
+              <div className="grid gap-1.5">
+                <label htmlFor={phoneId} className="font-medium">
+                  WhatsApp (per promemoria 24h)
+                </label>
+                <PhoneInput
+                  id={phoneId}
+                  value={clientPhone}
+                  onChange={setClientPhone}
+                  placeholder="333 1234567"
                 />
               </div>
+            </div>
+          )}
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="min-h-11 min-w-11 w-full py-3 rounded-button bg-primary hover:bg-primary-strong text-white font-semibold text-sm disabled:opacity-60"
-              >
-                {saving
-                  ? "Salvataggio..."
-                  : editingAppt
-                    ? "Salva modifiche"
-                    : "Salva in agenda"}
-              </button>
-            </form>
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="font-medium text-ink">
+                Trattamenti (puoi selezionarne più di uno)
+              </span>
+              {selectedServiceIds.length > 0 && (
+                <span className="text-[11px] font-semibold text-primary">
+                  {selectedServiceIds.length} selezionat
+                  {selectedServiceIds.length === 1 ? "o" : "i"}
+                </span>
+              )}
+            </div>
+            {services.length === 0 ? (
+              <p className="text-xs text-muted">Nessun trattamento configurato nel listino.</p>
+            ) : (
+              <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                {services.map((s) => {
+                  const active = selectedServiceIds.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => toggleModalService(s.id)}
+                      className={`min-h-11 w-full text-left px-3 py-2 rounded-input border text-xs flex items-center justify-between gap-2 transition ${
+                        active
+                          ? "border-primary bg-blush text-ink"
+                          : "border-line bg-card text-muted hover:border-nude"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-ink truncate">{s.name}</p>
+                        <p className="text-[11px] text-muted tabular-nums">
+                          {formatEuro(s.price_cents)} · {s.duration_minutes} min
+                          {s.addon_duration_minutes
+                            ? ` (+${s.addon_duration_minutes} min se abbinato)`
+                            : ""}
+                        </p>
+                      </div>
+                      <span
+                        className={`size-5 shrink-0 rounded-full border grid place-items-center ${
+                          active
+                            ? "bg-primary border-primary text-white"
+                            : "border-field text-transparent"
+                        }`}
+                      >
+                        <Check className="w-3 h-3" strokeWidth={2.4} />
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              label="Data *"
+              type="date"
+              required
+              value={dateInput}
+              onChange={(e) => setDateInput(e.target.value)}
+            />
+            <TextField
+              label="Ora *"
+              type="time"
+              required
+              value={timeInput}
+              onChange={(e) => setTimeInput(e.target.value)}
+            />
+          </div>
+
+          {editingAppt && (
+            <SelectField
+              label="Stato appuntamento"
+              value={editStatus}
+              onChange={(e) => setEditStatus(e.target.value)}
+            >
+              <option value="booked">Prenotato</option>
+              <option value="reminder_sent">Promemoria inviato</option>
+              <option value="confirmed">Confermato</option>
+              <option value="rescheduled">Spostato</option>
+              <option value="completed">Completato</option>
+              <option value="no_show">Buca</option>
+              <option value="cancelled_early">Disdetto</option>
+            </SelectField>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              label="Durata (minuti) *"
+              type="number"
+              min={5}
+              max={720}
+              required
+              value={durationMinutes}
+              onChange={(e) => setDurationMinutes(e.target.value)}
+              hint={formatDurationLabel(Number(durationMinutes) || 0)}
+            />
+            <TextField
+              label="Prezzo (€) *"
+              type="text"
+              inputMode="decimal"
+              required
+              value={priceEur}
+              onChange={(e) => setPriceEur(e.target.value)}
+            />
+          </div>
+
+          <TextField
+            label="Note"
+            type="text"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Es. ha già ciglia fatte altrove"
+          />
+
+          <Button type="submit" variant="primary" disabled={saving} className="w-full py-3 text-sm">
+            {saving
+              ? "Salvataggio..."
+              : editingAppt
+                ? "Salva modifiche"
+                : "Salva in agenda"}
+          </Button>
+        </form>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(confirmAction)}
+        loading={confirmLoading}
+        tone={confirmAction?.type === "cancel" ? "warning" : "danger"}
+        title={
+          confirmAction?.type === "no_show"
+            ? "Segnare buca?"
+            : confirmAction?.type === "cancel"
+              ? "Disdire appuntamento?"
+              : "Eliminare appuntamento?"
+        }
+        message={
+          confirmAction?.type === "no_show"
+            ? `Confermi che "${confirmAction.appt.client_name}" non si è presentata alle ${formatTimeIt(confirmAction.appt.starts_at)}?`
+            : confirmAction?.type === "cancel"
+              ? `Disdire l'appuntamento di "${confirmAction.appt.client_name}" (${formatTimeIt(confirmAction.appt.starts_at)})? Resterà nello storico ma libererà l'orario.`
+              : `Eliminare definitivamente l'appuntamento di "${confirmAction?.appt.client_name ?? ""}"? Eventuali voci già registrate in Entrate restano intatte.`
+        }
+        confirmLabel={
+          confirmAction?.type === "no_show"
+            ? "Conferma Buca"
+            : confirmAction?.type === "cancel"
+              ? "Conferma disdetta"
+              : "Elimina definitivamente"
+        }
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={executeConfirmAction}
+      />
     </div>
   );
 }

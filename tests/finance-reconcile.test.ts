@@ -288,6 +288,26 @@ function createFinanceMockDb(seed?: {
           return { meta: { changes: 1 } };
         }
       }
+      if (sql.includes("UPDATE finance_entries") && sql.includes("SET entry_type = ?, amount_cents = ?")) {
+        const entryType = args[0] as "income" | "expense";
+        const amount = Number(args[1]);
+        const category = String(args[2]);
+        const occurredOn = String(args[3]);
+        const note = (args[4] as string | null) ?? null;
+        const id = String(args[5]);
+        const studioId = String(args[6]);
+        let changes = 0;
+        const f = financeEntries.get(id);
+        if (f && f.studio_id === studioId) {
+          f.entry_type = entryType;
+          f.amount_cents = amount;
+          f.category = category;
+          f.occurred_on = occurredOn;
+          f.note = note;
+          changes = 1;
+        }
+        return { meta: { changes } };
+      }
       if (sql.includes("UPDATE finance_entries") && sql.includes("SET amount_cents = ?, occurred_on = ?")) {
         const amount = Number(args[0]);
         const occurredOn = String(args[1]);
@@ -666,5 +686,161 @@ describe("Finance Auto-Reconciliation & KPI", () => {
     );
     expect(delRes.status).toBe(200);
     expect(mock.financeEntries.size).toBe(0);
+  });
+
+  it("rimuove l'entrata collegata quando si annulla completed tornando a confirmed", async () => {
+    const mock = createFinanceMockDb({
+      studios: [
+        {
+          id: "studio-1",
+          owner_user_id: "user-1",
+          name: "Lash Studio",
+          slug: "lash-studio",
+          category: "lash",
+          assistant_name: "Nina",
+          timezone: "Europe/Rome",
+          opening_hours_json: JSON.stringify(DEFAULT_OPENING_HOURS),
+          booking_rules_json: JSON.stringify(DEFAULT_BOOKING_RULES),
+          ig_account_id: null,
+          owner_alert_whatsapp: null,
+          address_text: null,
+          plan_tier: "pilot",
+          monthly_wa_reminder_cap: 100,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      clients: [
+        { id: "c-1", studio_id: "studio-1", full_name: "Giulia", no_show_count: 0 },
+      ],
+      appointments: [
+        {
+          id: "appt-undo",
+          studio_id: "studio-1",
+          client_id: "c-1",
+          service_id: null,
+          service_ids_json: null,
+          service_names_snapshot: "Laminazione",
+          starts_at: "2026-07-10T09:00:00.000Z",
+          ends_at: "2026-07-10T10:00:00.000Z",
+          price_cents: 5000,
+          status: "completed",
+          notes: null,
+          reminder_sent_at: null,
+          reminder_wamid: null,
+          confirmed_at: "2026-07-09T09:00:00.000Z",
+        },
+      ],
+      financeEntries: [
+        {
+          id: "fe-undo",
+          studio_id: "studio-1",
+          appointment_id: "appt-undo",
+          entry_type: "income",
+          amount_cents: 5000,
+          category: "Trattamento",
+          occurred_on: "2026-07-10",
+          note: "Giulia · Laminazione (automatico da agenda)",
+        },
+      ],
+    });
+
+    const env = { DB: mock.db } as unknown as AppBindings;
+    const { token } = await createSession(mock.db, "user-1", "studio-1");
+
+    const undoRes = await app.request(
+      "http://localhost/api/appointments/appt-undo/status",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `ab_session=${token}`,
+        },
+        body: JSON.stringify({ status: "confirmed" }),
+      },
+      env
+    );
+    expect(undoRes.status).toBe(200);
+    expect(mock.financeEntries.size).toBe(0);
+  });
+
+  it("PUT /api/finance/:id aggiorna un movimento rispettando lo scope studio_id", async () => {
+    const mock = createFinanceMockDb({
+      studios: [
+        {
+          id: "studio-1",
+          owner_user_id: "user-1",
+          name: "Lash Studio",
+          slug: "lash-studio",
+          category: "lash",
+          assistant_name: "Nina",
+          timezone: "Europe/Rome",
+          opening_hours_json: JSON.stringify(DEFAULT_OPENING_HOURS),
+          booking_rules_json: JSON.stringify(DEFAULT_BOOKING_RULES),
+          ig_account_id: null,
+          owner_alert_whatsapp: null,
+          address_text: null,
+          plan_tier: "pilot",
+          monthly_wa_reminder_cap: 100,
+          created_at: new Date().toISOString(),
+        },
+      ],
+      financeEntries: [
+        {
+          id: "fe-edit-1",
+          studio_id: "studio-1",
+          appointment_id: null,
+          entry_type: "expense",
+          amount_cents: 3500,
+          category: "Materiali / Colle",
+          occurred_on: "2026-07-10",
+          note: "Colla",
+        },
+      ],
+    });
+
+    const env = { DB: mock.db } as unknown as AppBindings;
+    const { token } = await createSession(mock.db, "user-1", "studio-1");
+
+    const updateRes = await app.request(
+      "http://localhost/api/finance/fe-edit-1",
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `ab_session=${token}`,
+        },
+        body: JSON.stringify({
+          entry_type: "expense",
+          amount_cents: 4200,
+          category: "Affitto",
+          occurred_on: "2026-07-11",
+          note: "Aggiornato",
+        }),
+      },
+      env
+    );
+    expect(updateRes.status).toBe(200);
+    expect(mock.financeEntries.get("fe-edit-1")?.amount_cents).toBe(4200);
+    expect(mock.financeEntries.get("fe-edit-1")?.category).toBe("Affitto");
+
+    const { token: otherToken } = await createSession(mock.db, "user-2", "studio-2");
+    const forbiddenRes = await app.request(
+      "http://localhost/api/finance/fe-edit-1",
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: `ab_session=${otherToken}`,
+        },
+        body: JSON.stringify({
+          entry_type: "expense",
+          amount_cents: 1000,
+          category: "Test",
+          occurred_on: "2026-07-11",
+        }),
+      },
+      env
+    );
+    expect(forbiddenRes.status).toBe(404);
   });
 });

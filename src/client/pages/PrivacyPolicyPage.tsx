@@ -25,11 +25,11 @@ export default function PrivacyPolicyPage() {
 
   return (
     <div className="min-h-screen bg-canvas py-8 px-4">
-      <div className="max-w-3xl mx-auto space-y-6">
+      <div className="max-w-2xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <button
             type="button"
-            onClick={() => navigate(-1)}
+            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/"))}
             className="min-h-11 min-w-11 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-primary"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -40,7 +40,7 @@ export default function PrivacyPolicyPage() {
           </Link>
         </div>
 
-        <article className="bg-card rounded-[20px] border border-line p-6 sm:p-8 shadow-xs space-y-7 text-sm text-ink leading-relaxed">
+        <article className="space-y-7 text-[15px] text-ink leading-relaxed [&_p]:text-pretty [&_li]:text-pretty [&_section>p]:max-w-[54ch] [&_section_li]:max-w-[54ch] [&_div.text-xs.text-warning>div]:max-w-[50ch] [&_p.text-xs]:max-w-[50ch]">
           <header className="border-b border-line pb-5 space-y-2.5">
             <div className="inline-flex items-center gap-2 rounded-full bg-blush px-3 py-1 text-xs font-semibold text-primary">
               <ShieldCheck className="w-4 h-4" />
